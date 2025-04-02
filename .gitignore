@@ -138,3 +138,6 @@ dist
 # musics and videos
 *.mp3
 $.mp4
+
+# ffmpeg
+**/ffmpeg-full

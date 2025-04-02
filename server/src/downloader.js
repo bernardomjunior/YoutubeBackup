@@ -1,0 +1,99 @@
+import { execSync } from "child_process";
+import path from "path";
+import fs from "fs";
+import { fileURLToPath } from "url";
+
+const src = path.dirname(fileURLToPath(import.meta.url));
+
+const yt_dlp = src + "\\yt-dlp.exe";
+const ffmpeg_location = src + "\\ffmpeg-full\\bin";
+const musics_localtion = src.replace("\\src", "\\musics");
+
+export async function download(v) {
+	if (v == null) return
+	var command = yt_dlp;
+	command += ` -f "ba/b"`;
+	command += ` -x`;
+	command += ` --audio-format mp3`;
+	command += ` --write-info-json`;
+	command += ` -P "${musics_localtion}"`;
+	command += ` --ffmpeg-location "${ffmpeg_location}"`;
+	command += ` https://www.youtube.com/watch?v=${v}`;
+	command = command.replace("\\\\", "\\");
+
+	// console.log(command)
+
+	let isSuccess = false;
+
+	let result = ""
+
+	try {
+		result = execSync(command).toString();
+	} catch (error) {
+		console.log(`error on ${v}: ${error.toString().substring(0, 30)}`);
+	}
+	if (result.includes("Deleting original")) {
+		console.log("Downloaded " + v);
+		isSuccess = true;
+	} else if (result.includes("has already been downloaded")) {
+		console.log("Duplicated " + v);
+		isSuccess = true;
+	} else {
+		console.log(result);
+	}
+	if (!isSuccess) {
+		saveBackup(v);
+	}
+	return isSuccess;
+}
+
+async function saveBackup(v) {
+	let musicList = readBackFile();
+
+	if (musicList.includes(v) || v == null) {
+		return;
+	}
+
+	fs.appendFile(src + "\\musicBackup.txt", v + "\n", (err) => {
+		if (err) {
+			return console.log(err);
+		}
+		console.log("salvou back file de " + v);
+	});
+}
+
+export async function downloadBackupList() {
+	let musicList = readBackFile();
+	if (musicList.length == 0) return;
+	if (musicList.length == 1 && musicList[0] == "") return
+	let downloadMusics = [];
+
+	for (let i = 0; i < musicList.length; i++) {
+		const v = musicList[i];
+		if (v == "" || v == "null") continue;
+		const hasDownloaded = await download(v);
+		if (hasDownloaded) {
+			downloadMusics.push(v);
+		}
+	}
+
+	const latestBackups = readBackFile();
+	let difference = latestBackups.filter((x) => !downloadMusics.includes(x));
+
+	console.log(
+		`downloaded ${downloadMusics.length} music(s), but ${difference} failed`,
+	);
+	fs.writeFileSync(
+		src + "\\musicBackup.txt",
+		difference.join("\n"),
+	);
+}
+
+function readBackFile() {
+	let musicsText = fs.readFileSync(src + "\\musicBackup.txt").toString();
+	return musicsText.split("\n");
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+	downloadBackupList();
+}
