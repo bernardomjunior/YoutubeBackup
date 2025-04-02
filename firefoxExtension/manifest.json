@@ -1,0 +1,23 @@
+{
+    "manifest_version": 2,
+    "name": "YoutubeDownloader",
+    "version": "1.0",
+    "description": "Envia requisicoes de musicas escutadas no youtube music para localhost:80",
+    "content_scripts": [
+        {
+            "matches": [
+                "*://music.youtube.com/*"
+            ],
+            "js": [
+                "YoutubeDownloader.js"
+            ]
+        }
+    ],
+    "permissions": [
+        "activeTab",
+        "https://ipinfo.io/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "webNavigation"
+    ]
+}
