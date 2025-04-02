@@ -2,6 +2,7 @@ import { execSync } from "child_process";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
+import os from "os"
 
 const src = path.dirname(fileURLToPath(import.meta.url));
 
@@ -44,7 +45,30 @@ export async function download(v) {
 	if (!isSuccess) {
 		saveBackup(v);
 	}
+	moveMusics()
 	return isSuccess;
+}
+
+async function moveMusics() {
+	const homedir = os.homedir()
+	var musicsDirPath = ""
+	if (fs.existsSync(`${homedir}\\Music`)) {
+		musicsDirPath = `${homedir}\\Music`
+	} else if (fs.existsSync(`${homedir}\\Músicas`)) {
+		musicsDirPath = `${homedir}\\Músicas`
+	}
+	fs.readdir(musics_localtion, (err, files) => {
+		files.forEach(file => {
+			if (file.includes(".mp3")) {
+				const oldMusicPath = `${musics_localtion}\\${file}`
+				const newMusicPath = `${musicsDirPath}\\${file}`
+				fs.rename(oldMusicPath, newMusicPath, function (err) {
+					if (err) console.log(err)
+					console.log(`Successfully moved ${file} to musicsFolder`)
+				})
+			}
+		});
+	});
 }
 
 async function saveBackup(v) {
