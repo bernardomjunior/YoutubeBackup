@@ -50,8 +50,13 @@ export async function download(v) {
 }
 
 async function moveMusics() {
-	const homedir = os.homedir()
+	var homedir = os.homedir()
 	var musicsDirPath = ""
+
+	if (fs.existsSync(`${homedir}\\OneDrive`)) {
+		homedir = `${homedir}\\OneDrive`
+	}
+
 	if (fs.existsSync(`${homedir}\\Music`)) {
 		musicsDirPath = `${homedir}\\Music`
 	} else if (fs.existsSync(`${homedir}\\Músicas`)) {
@@ -64,7 +69,7 @@ async function moveMusics() {
 				const newMusicPath = `${musicsDirPath}\\${file}`
 				fs.rename(oldMusicPath, newMusicPath, function (err) {
 					if (err) console.log(err)
-					console.log(`Successfully moved ${file} to musicsFolder`)
+					else console.log(`Successfully moved ${file} to musicsFolder`)
 				})
 			}
 		});
