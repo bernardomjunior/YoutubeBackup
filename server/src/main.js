@@ -18,6 +18,6 @@ app.get("/", (req, res) => {
 
 app.listen(port);
 
-console.log("server running on port " + port);
+console.log("youtube downloader started at port " + port);
 
 downloadBackupList()
