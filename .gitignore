@@ -141,3 +141,6 @@ $.mp4
 
 # ffmpeg
 **/ffmpeg-full
+
+# windows service install
+**/daemon
