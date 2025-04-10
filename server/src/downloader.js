@@ -3,12 +3,47 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import os from "os"
+import https from "https"
+import { Transform } from "stream"
 
 const src = path.dirname(fileURLToPath(import.meta.url));
+fs.utimesSync
 
 const yt_dlp = src + "\\yt-dlp.exe";
 const ffmpeg_location = src + "\\ffmpeg-full\\bin";
 const musics_localtion = src.replace("\\src", "\\musics");
+const metadata_localtion = src.replace("\\src", "\\metadata");
+
+export async function downloadAndSaveMetadata(v, thumbnail, title, author, album, year) {
+	const folder = `${metadata_localtion}\\${v}`
+	const informations = {
+		thumbnail: thumbnail,
+		title: title,
+		author: author,
+		album: album,
+		year: year
+	}
+	if (!fs.existsSync(folder)) {
+		fs.mkdirSync(folder)
+		fs.writeFileSync(`${folder}\\data.json`, JSON.stringify(informations), { spaces: 4 })
+		downloadImage(thumbnail, `${folder}\\thumbnail.jpg`)
+	}
+	download(v)
+}
+
+function downloadImage(url, file) {
+	https.request(url, function (response) {
+		var data = new Transform()
+
+		response.on('data', function (chunk) {
+			data.push(chunk);
+		});
+
+		response.on('end', function () {
+			fs.writeFileSync(file, data.read());
+		});
+	}).end();
+}
 
 export async function download(v) {
 	if (v == null) return
@@ -21,8 +56,6 @@ export async function download(v) {
 	command += ` --ffmpeg-location "${ffmpeg_location}"`;
 	command += ` https://www.youtube.com/watch?v=${v}`;
 	command = command.replace("\\\\", "\\");
-
-	// console.log(command)
 
 	let isSuccess = false;
 
