@@ -28,7 +28,7 @@ export async function downloadAndSaveMetadata(v, thumbnail, title, author, album
 		fs.writeFileSync(`${folder}\\data.json`, JSON.stringify(informations), { spaces: 4 })
 		downloadImage(thumbnail, `${folder}\\thumbnail.jpg`)
 	}
-	download(v)
+	download(v, metadata_localtion)
 }
 
 function downloadImage(url, file) {
@@ -45,14 +45,18 @@ function downloadImage(url, file) {
 	}).end();
 }
 
-export async function download(v) {
-	if (v == null) return
+export async function download(v, downloadFolder) {
+	if (v == null || v == undefined) return
+	var downloadLocation = musics_localtion
+	if ((typeof downloadFolder === 'string' || downloadFolder instanceof String ) && downloadFolder != "") {
+		downloadLocation = downloadFolder
+	}
 	var command = yt_dlp;
 	command += ` -f "ba/b"`;
 	command += ` -x`;
 	command += ` --audio-format mp3`;
 	command += ` --write-info-json`;
-	command += ` -P "${musics_localtion}"`;
+	command += ` -P "${downloadLocation}\\${v}"`;
 	command += ` --ffmpeg-location "${ffmpeg_location}"`;
 	command += ` https://www.youtube.com/watch?v=${v}`;
 	command = command.replace("\\\\", "\\");
@@ -95,18 +99,34 @@ async function moveMusics() {
 	} else if (fs.existsSync(`${homedir}\\Músicas`)) {
 		musicsDirPath = `${homedir}\\Músicas`
 	}
-	fs.readdir(musics_localtion, (err, files) => {
+	fs.readdirSync(musics_localtion, (err, files) => {
 		files.forEach(file => {
-			if (file.includes(".mp3")) {
-				const oldMusicPath = `${musics_localtion}\\${file}`
-				const newMusicPath = `${musicsDirPath}\\${file}`
-				fs.rename(oldMusicPath, newMusicPath, function (err) {
-					if (err) console.log(err)
-					else console.log(`Successfully moved ${file} to musicsFolder`)
+			moveSingleMusic(file, musics_localtion, musicsDirPath)
+		});
+	});
+	fs.readdir(metadata_localtion, (err, metadataFiles) => {
+		metadataFiles.forEach(metadataFile => {
+			const musicPath = `${metadata_localtion}\\${metadataFile}`
+			if (fs.statSync(musicPath).isDirectory()) {
+				fs.readdir(musicPath, (err, files) => {
+					files.forEach(file => {
+						moveSingleMusic(file, musicPath, musicsDirPath)
+					})
 				})
 			}
 		});
-	});
+	})
+}
+
+function moveSingleMusic(file, startLocation, endLocation) {
+	if (file.includes(".mp3")) {
+		const oldMusicPath = `${startLocation}\\${file}`
+		const newMusicPath = `${endLocation}\\${file}`
+		fs.renameSync(oldMusicPath, newMusicPath, function (err) {
+			if (err) console.log(err)
+			else console.log(`Successfully moved ${file} to musicsFolder`)
+		})
+	}
 }
 
 async function saveBackup(v) {
@@ -157,5 +177,6 @@ function readBackFile() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+	moveMusics()
 	downloadBackupList();
 }
