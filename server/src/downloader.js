@@ -25,10 +25,10 @@ export async function downloadAndSaveMetadata(v, thumbnail, title, author, album
 	}
 	if (!fs.existsSync(folder)) {
 		fs.mkdirSync(folder)
-		fs.writeFileSync(`${folder}\\data.json`, JSON.stringify(informations), { spaces: 4 })
+		fs.writeFileSync(`${folder}\\data.json`, JSON.stringify(informations, null, 4))
 		downloadImage(thumbnail, `${folder}\\thumbnail.jpg`)
+		download(v, metadata_localtion)
 	}
-	download(v, metadata_localtion)
 }
 
 function downloadImage(url, file) {
@@ -99,11 +99,6 @@ async function moveMusics() {
 	} else if (fs.existsSync(`${homedir}\\Músicas`)) {
 		musicsDirPath = `${homedir}\\Músicas`
 	}
-	fs.readdirSync(musics_localtion, (err, files) => {
-		files.forEach(file => {
-			moveSingleMusic(file, musics_localtion, musicsDirPath)
-		});
-	});
 	fs.readdir(metadata_localtion, (err, metadataFiles) => {
 		metadataFiles.forEach(metadataFile => {
 			const musicPath = `${metadata_localtion}\\${metadataFile}`
