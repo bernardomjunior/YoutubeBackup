@@ -5,13 +5,13 @@ import { fileURLToPath } from "url";
 import os from "os"
 import https from "https"
 import { Transform } from "stream"
+import { log } from "console";
 
 const src = path.dirname(fileURLToPath(import.meta.url));
 fs.utimesSync
 
 const yt_dlp = src + "\\yt-dlp.exe";
 const ffmpeg_location = src + "\\ffmpeg-full\\bin";
-const musics_localtion = src.replace("\\src", "\\musics");
 const metadata_localtion = src.replace("\\src", "\\metadata");
 
 export async function downloadAndSaveMetadata(v, thumbnail, title, author, album, year) {
@@ -45,12 +45,10 @@ function downloadImage(url, file) {
 	}).end();
 }
 
-export async function download(v, downloadFolder) {
+export async function download(v) {
 	if (v == null || v == undefined) return
-	var downloadLocation = musics_localtion
-	if ((typeof downloadFolder === 'string' || downloadFolder instanceof String ) && downloadFolder != "") {
-		downloadLocation = downloadFolder
-	}
+	var downloadLocation = metadata_localtion
+
 	var command = yt_dlp;
 	command += ` -f "ba/b"`;
 	command += ` -x`;
@@ -60,7 +58,7 @@ export async function download(v, downloadFolder) {
 	command += ` --ffmpeg-location "${ffmpeg_location}"`;
 	command += ` https://www.youtube.com/watch?v=${v}`;
 	command = command.replace("\\\\", "\\");
-
+	
 	let isSuccess = false;
 
 	let result = ""
