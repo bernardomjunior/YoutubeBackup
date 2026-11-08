@@ -2,7 +2,7 @@
     "manifest_version": 2,
     "name": "YoutubeDownloader",
     "version": "1.0",
-    "description": "Envia requisicoes de musicas escutadas no youtube music para localhost:80",
+    "description": "Envia requisicoes de musicas escutadas no youtube music para localhost:8080",
     "content_scripts": [
         {
             "matches": [
@@ -16,8 +16,18 @@
     "permissions": [
         "activeTab",
         "https://ipinfo.io/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*",
+        "http://localhost:8080/*",
+        "http://127.0.0.1:8080/*",
         "webNavigation"
-    ]
+    ],
+    "background": {
+        "scripts": [
+            "background.js"
+        ]
+    },
+    "browser_specific_settings": {
+        "gecko": {
+            "id": "youtube-downloader@localhost"
+        }
+    }
 }

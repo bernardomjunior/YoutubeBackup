@@ -144,3 +144,5 @@ $.mp4
 
 # windows service install
 **/daemon
+# local yt-dlp binary
+server/bin/

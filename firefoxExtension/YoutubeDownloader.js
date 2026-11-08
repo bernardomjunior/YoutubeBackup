@@ -26,21 +26,12 @@ function getPageUrl() {
 }
 
 function request(v, thumbnail, title, authors, album, year) {
-    var request = "http://127.0.0.1/?"
-    request = request + `v=${v}`
-    request = request + `&thumbnail=${thumbnail}`
-    request = request + `&title=${title}`
-    request = request + `&author=${authors}`
-    request = request + `&album=${album}`
-    request = request + `&year=${year}`
-    console.log(request)
-    fetch(request, {
-        method: 'GET',
-        mode: 'cors',
-        headers: {
-            "Accept": "text/plain"
-        }
-    });
+    // The fetch runs in the background script (extension origin), which is not
+    // affected by the page's CSP / mixed-content rules.
+    browser.runtime.sendMessage({
+        type: "download",
+        params: { v, thumbnail, title, author: authors, album, year }
+    }).catch((error) => console.log("YoutubeDownloader:", error))
 }
 
 getPageUrl()

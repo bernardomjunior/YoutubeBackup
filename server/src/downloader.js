@@ -1,21 +1,45 @@
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import os from "os"
 import https from "https"
 import { Transform } from "stream"
-import { log } from "console";
 
 const src = path.dirname(fileURLToPath(import.meta.url));
-fs.utimesSync
+const root = path.resolve(src, "..");
 
-const yt_dlp = src + "\\yt-dlp.exe";
-const ffmpeg_location = src + "\\ffmpeg-full\\bin";
-const metadata_localtion = src.replace("\\src", "\\metadata");
+// Prefer the yt-dlp binary installed by install.sh, fall back to PATH
+const localYtDlp = path.join(root, "bin", "yt-dlp");
+const yt_dlp = fs.existsSync(localYtDlp) ? localYtDlp : "yt-dlp";
+const metadata_localtion = path.join(root, "metadata");
+const backupFile = path.join(src, "musicBackup.txt");
+
+fs.mkdirSync(metadata_localtion, { recursive: true });
+
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
+const THUMBNAIL_HOSTS = [/(^|\.)googleusercontent\.com$/, /(^|\.)ytimg\.com$/, /(^|\.)ggpht\.com$/]
+
+export function isValidVideoId(v) {
+	return typeof v === "string" && VIDEO_ID.test(v)
+}
+
+function isAllowedThumbnail(url) {
+	try {
+		const u = new URL(url)
+		return u.protocol === "https:" && THUMBNAIL_HOSTS.some(r => r.test(u.hostname))
+	} catch {
+		return false
+	}
+}
+
+const str = (x) => (typeof x === "string" ? x.slice(0, 500) : undefined)
 
 export async function downloadAndSaveMetadata(v, thumbnail, title, author, album, year) {
-	const folder = `${metadata_localtion}\\${v}`
+	if (!isValidVideoId(v)) return
+	title = str(title); author = str(author); album = str(album); year = str(year)
+	thumbnail = typeof thumbnail === "string" ? thumbnail : undefined
+	const folder = path.join(metadata_localtion, v)
 	const informations = {
 		thumbnail: thumbnail,
 		title: title,
@@ -25,14 +49,15 @@ export async function downloadAndSaveMetadata(v, thumbnail, title, author, album
 	}
 	if (!fs.existsSync(folder)) {
 		fs.mkdirSync(folder)
-		fs.writeFileSync(`${folder}\\data.json`, JSON.stringify(informations, null, 4))
-		downloadImage(thumbnail, `${folder}\\thumbnail.jpg`)
-		download(v, metadata_localtion)
+		fs.writeFileSync(path.join(folder, "data.json"), JSON.stringify(informations, null, 4))
+		if (isAllowedThumbnail(thumbnail)) downloadImage(thumbnail, path.join(folder, "thumbnail.jpg"))
+		download(v)
 	}
 }
 
 function downloadImage(url, file) {
-	https.request(url, function (response) {
+	const req = https.request(url, function (response) {
+		if (response.statusCode !== 200) { response.resume(); return }
 		var data = new Transform()
 
 		response.on('data', function (chunk) {
@@ -40,33 +65,35 @@ function downloadImage(url, file) {
 		});
 
 		response.on('end', function () {
-			fs.writeFileSync(file, data.read());
+			const buf = data.read();
+			if (buf) fs.writeFileSync(file, buf);
 		});
-	}).end();
+		response.on('error', (err) => console.log(err));
+	});
+	req.setTimeout(15000, () => req.destroy());
+	req.on('error', (err) => console.log(err));
+	req.end();
 }
 
 export async function download(v) {
-	if (v == null || v == undefined) return
-	var downloadLocation = metadata_localtion
+	if (!isValidVideoId(v)) return false
 
-	var command = yt_dlp;
-	command += ` -f "ba/b"`;
-	command += ` -x`;
-	command += ` --audio-format mp3`;
-	command += ` --write-info-json`;
-	command += ` -P "${downloadLocation}\\${v}"`;
-	command += ` --ffmpeg-location "${ffmpeg_location}"`;
-	command += ` https://www.youtube.com/watch?v=${v}`;
-	command = command.replace("\\\\", "\\");
-	
+	const args = [
+		"-f", "ba/b",
+		"-x",
+		"--audio-format", "mp3",
+		"--write-info-json",
+		"-P", path.join(metadata_localtion, v),
+		"--", `https://www.youtube.com/watch?v=${v}`,
+	];
+
 	let isSuccess = false;
-
 	let result = ""
 
 	try {
-		result = execSync(command).toString();
+		result = execFileSync(yt_dlp, args, { stdio: ["ignore", "pipe", "pipe"] }).toString();
 	} catch (error) {
-		console.log(`error on ${v}: ${error.toString().substring(0, 30)}`);
+		console.log(`error on ${v}: ${error.toString().substring(0, 200)}`);
 	}
 	if (result.includes("Deleting original")) {
 		console.log("Downloaded " + v);
@@ -84,41 +111,41 @@ export async function download(v) {
 	return isSuccess;
 }
 
+function getMusicsDir() {
+	const home = os.homedir()
+	if (process.env.MUSIC_DIR) return process.env.MUSIC_DIR
+	try {
+		const dir = execFileSync("xdg-user-dir", ["MUSIC"]).toString().trim()
+		if (dir && dir !== home) return dir
+	} catch { }
+	return path.join(home, "Music")
+}
+
 async function moveMusics() {
-	var homedir = os.homedir()
-	var musicsDirPath = ""
-
-	if (fs.existsSync(`${homedir}\\OneDrive`)) {
-		homedir = `${homedir}\\OneDrive`
-	}
-
-	if (fs.existsSync(`${homedir}\\Music`)) {
-		musicsDirPath = `${homedir}\\Music`
-	} else if (fs.existsSync(`${homedir}\\Músicas`)) {
-		musicsDirPath = `${homedir}\\Músicas`
-	}
-	fs.readdir(metadata_localtion, (err, metadataFiles) => {
-		metadataFiles.forEach(metadataFile => {
-			const musicPath = `${metadata_localtion}\\${metadataFile}`
-			if (fs.statSync(musicPath).isDirectory()) {
-				fs.readdir(musicPath, (err, files) => {
-					files.forEach(file => {
-						moveSingleMusic(file, musicPath, musicsDirPath)
-					})
-				})
+	const musicsDirPath = getMusicsDir()
+	fs.mkdirSync(musicsDirPath, { recursive: true })
+	for (const metadataFile of fs.readdirSync(metadata_localtion)) {
+		const musicPath = path.join(metadata_localtion, metadataFile)
+		if (fs.statSync(musicPath).isDirectory()) {
+			for (const file of fs.readdirSync(musicPath)) {
+				moveSingleMusic(file, musicPath, musicsDirPath)
 			}
-		});
-	})
+		}
+	}
 }
 
 function moveSingleMusic(file, startLocation, endLocation) {
-	if (file.includes(".mp3")) {
-		const oldMusicPath = `${startLocation}\\${file}`
-		const newMusicPath = `${endLocation}\\${file}`
-		fs.renameSync(oldMusicPath, newMusicPath, function (err) {
-			if (err) console.log(err)
-			else console.log(`Successfully moved ${file} to musicsFolder`)
-		})
+	if (file.endsWith(".mp3")) {
+		try {
+			// copy+unlink so it also works across filesystems
+			const oldMusicPath = path.join(startLocation, file)
+			const newMusicPath = path.join(endLocation, file)
+			fs.copyFileSync(oldMusicPath, newMusicPath)
+			fs.unlinkSync(oldMusicPath)
+			console.log(`Successfully moved ${file} to musicsFolder`)
+		} catch (err) {
+			console.log(err)
+		}
 	}
 }
 
@@ -129,7 +156,7 @@ async function saveBackup(v) {
 		return;
 	}
 
-	fs.appendFile(src + "\\musicBackup.txt", v + "\n", (err) => {
+	fs.appendFile(backupFile, v + "\n", (err) => {
 		if (err) {
 			return console.log(err);
 		}
@@ -145,7 +172,7 @@ export async function downloadBackupList() {
 
 	for (let i = 0; i < musicList.length; i++) {
 		const v = musicList[i];
-		if (v == "" || v == "null") continue;
+		if (!isValidVideoId(v)) continue;
 		const hasDownloaded = await download(v);
 		if (hasDownloaded) {
 			downloadMusics.push(v);
@@ -159,13 +186,14 @@ export async function downloadBackupList() {
 		`downloaded ${downloadMusics.length} music(s), but ${difference} failed`,
 	);
 	fs.writeFileSync(
-		src + "\\musicBackup.txt",
+		backupFile,
 		difference.join("\n"),
 	);
 }
 
 function readBackFile() {
-	let musicsText = fs.readFileSync(src + "\\musicBackup.txt").toString();
+	if (!fs.existsSync(backupFile)) fs.writeFileSync(backupFile, "");
+	let musicsText = fs.readFileSync(backupFile).toString();
 	return musicsText.split("\n");
 }
 
