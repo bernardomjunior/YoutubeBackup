@@ -9,7 +9,7 @@ import { Transform } from "stream"
 const src = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(src, "..");
 
-// Prefer the yt-dlp binary installed by install.sh, fall back to PATH
+// Prefer the yt-dlp binary installed by scripts/install.sh, fall back to PATH
 const localYtDlp = path.join(root, "bin", "yt-dlp");
 const yt_dlp = fs.existsSync(localYtDlp) ? localYtDlp : "yt-dlp";
 const metadata_localtion = path.join(root, "metadata");

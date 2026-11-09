@@ -4,7 +4,7 @@
   "main": "src/main.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "./restart.sh"
+    "start": "./scripts/restart.sh"
   },
   "keywords": [],
   "author": "",
