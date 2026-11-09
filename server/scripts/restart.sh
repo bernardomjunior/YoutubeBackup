@@ -10,6 +10,9 @@ if [ ! -f "$HOME/.config/systemd/user/youtube-backup.service" ]; then
   exit 1
 fi
 
+# Rebuild from the TypeScript sources so the restart picks up code changes
+(cd "$(dirname "$(readlink -f "$0")")/.." && npm run build)
+
 # `restart` starts the unit when it is stopped, so it covers both cases
 systemctl --user restart youtube-backup.service
 

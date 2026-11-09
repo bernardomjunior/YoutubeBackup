@@ -19,8 +19,11 @@ mkdir -p bin
 curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o bin/yt-dlp
 chmod +x bin/yt-dlp
 
-# Install only the runtime Node dependencies
-npm install --omit=dev
+# Install dependencies (dev ones too, since TypeScript is needed to build)
+npm install
+
+# Compile the TypeScript sources in src/ into dist/
+npm run build
 
 # Write the systemd user unit that runs the server
 mkdir -p "$HOME/.config/systemd/user"
@@ -32,7 +35,7 @@ Wants=network-online.target
 
 [Service]
 WorkingDirectory=$ROOT
-ExecStart=$NODE $ROOT/src/main.js
+ExecStart=$NODE $ROOT/dist/main.js
 Restart=always
 RestartSec=5
 

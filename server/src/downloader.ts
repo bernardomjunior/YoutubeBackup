@@ -6,25 +6,37 @@ import os from "os"
 import https from "https"
 import { Transform } from "stream"
 
-const src = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(src, "..");
+// Folder of this file (src/ when run with ts tooling, dist/ when compiled)
+const here = path.dirname(fileURLToPath(import.meta.url));
+// Server root, one level above src/ or dist/
+const root = path.resolve(here, "..");
 
 // Prefer the yt-dlp binary installed by scripts/install.sh, fall back to PATH
 const localYtDlp = path.join(root, "bin", "yt-dlp");
 const yt_dlp = fs.existsSync(localYtDlp) ? localYtDlp : "yt-dlp";
 const metadata_localtion = path.join(root, "metadata");
-const backupFile = path.join(src, "musicBackup.txt");
+// Always kept in src/ so the list survives rebuilds of dist/
+const backupFile = path.join(root, "src", "musicBackup.txt");
 
 fs.mkdirSync(metadata_localtion, { recursive: true });
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
 const THUMBNAIL_HOSTS = [/(^|\.)googleusercontent\.com$/, /(^|\.)ytimg\.com$/, /(^|\.)ggpht\.com$/]
 
-export function isValidVideoId(v) {
+/**
+ * Checks that a value is a well-formed YouTube video id (11 chars of A-Z, a-z, 0-9, _ or -).
+ * Used as a guard before the id is used in paths or passed to yt-dlp.
+ */
+export function isValidVideoId(v: unknown): v is string {
 	return typeof v === "string" && VIDEO_ID.test(v)
 }
 
-function isAllowedThumbnail(url) {
+/**
+ * Checks that a thumbnail URL is https and hosted on a known Google/YouTube image domain,
+ * so the server never fetches arbitrary URLs. Returns false for invalid URLs.
+ */
+function isAllowedThumbnail(url: unknown): url is string {
+	if (typeof url !== "string") return false
 	try {
 		const u = new URL(url)
 		return u.protocol === "https:" && THUMBNAIL_HOSTS.some(r => r.test(u.hostname))
@@ -33,32 +45,50 @@ function isAllowedThumbnail(url) {
 	}
 }
 
-const str = (x) => (typeof x === "string" ? x.slice(0, 500) : undefined)
+/**
+ * Returns the value truncated to 500 characters if it is a string, otherwise undefined.
+ * Used to sanitize free-text fields received from the extension.
+ */
+const str = (x: unknown): string | undefined => (typeof x === "string" ? x.slice(0, 500) : undefined)
 
-export async function downloadAndSaveMetadata(v, thumbnail, title, author, album, year) {
+/**
+ * Saves a song's metadata (data.json and thumbnail) in metadata/<videoId>/ and starts the
+ * audio download. Does nothing if the id is invalid or the folder already exists
+ * (the song was already handled).
+ */
+export async function downloadAndSaveMetadata(
+	v: unknown,
+	thumbnail: unknown,
+	title: unknown,
+	author: unknown,
+	album: unknown,
+	year: unknown,
+): Promise<void> {
 	if (!isValidVideoId(v)) return
-	title = str(title); author = str(author); album = str(album); year = str(year)
-	thumbnail = typeof thumbnail === "string" ? thumbnail : undefined
-	const folder = path.join(metadata_localtion, v)
 	const informations = {
-		thumbnail: thumbnail,
-		title: title,
-		author: author,
-		album: album,
-		year: year
+		thumbnail: typeof thumbnail === "string" ? thumbnail : undefined,
+		title: str(title),
+		author: str(author),
+		album: str(album),
+		year: str(year),
 	}
+	const folder = path.join(metadata_localtion, v)
 	if (!fs.existsSync(folder)) {
 		fs.mkdirSync(folder)
 		fs.writeFileSync(path.join(folder, "data.json"), JSON.stringify(informations, null, 4))
-		if (isAllowedThumbnail(thumbnail)) downloadImage(thumbnail, path.join(folder, "thumbnail.jpg"))
+		if (isAllowedThumbnail(informations.thumbnail)) downloadImage(informations.thumbnail, path.join(folder, "thumbnail.jpg"))
 		download(v)
 	}
 }
 
-function downloadImage(url, file) {
+/**
+ * Downloads an image over https and writes it to `file`. Gives up after 15s of inactivity,
+ * ignores non-200 responses, and only logs errors (never throws).
+ */
+function downloadImage(url: string, file: string): void {
 	const req = https.request(url, function (response) {
 		if (response.statusCode !== 200) { response.resume(); return }
-		var data = new Transform()
+		const data = new Transform()
 
 		response.on('data', function (chunk) {
 			data.push(chunk);
@@ -75,7 +105,12 @@ function downloadImage(url, file) {
 	req.end();
 }
 
-export async function download(v) {
+/**
+ * Downloads a video's audio as mp3 (plus its info json) into metadata/<videoId>/ using yt-dlp,
+ * then moves finished mp3 files to the music folder. Failed ids are saved to the backup list
+ * so they can be retried later. Returns true if the song was downloaded or already existed.
+ */
+export async function download(v: unknown): Promise<boolean> {
 	if (!isValidVideoId(v)) return false
 
 	const args = [
@@ -93,7 +128,7 @@ export async function download(v) {
 	try {
 		result = execFileSync(yt_dlp, args, { stdio: ["ignore", "pipe", "pipe"] }).toString();
 	} catch (error) {
-		console.log(`error on ${v}: ${error.toString().substring(0, 200)}`);
+		console.log(`error on ${v}: ${String(error).substring(0, 200)}`);
 	}
 	if (result.includes("Deleting original")) {
 		console.log("Downloaded " + v);
@@ -111,7 +146,11 @@ export async function download(v) {
 	return isSuccess;
 }
 
-function getMusicsDir() {
+/**
+ * Finds the user's music folder: the MUSIC_DIR env var if set, otherwise the XDG music
+ * directory, otherwise ~/Music.
+ */
+function getMusicsDir(): string {
 	const home = os.homedir()
 	if (process.env.MUSIC_DIR) return process.env.MUSIC_DIR
 	try {
@@ -121,7 +160,11 @@ function getMusicsDir() {
 	return path.join(home, "Music")
 }
 
-async function moveMusics() {
+/**
+ * Scans every metadata/<videoId>/ folder and moves any mp3 files found into the music folder,
+ * creating that folder if needed.
+ */
+async function moveMusics(): Promise<void> {
 	const musicsDirPath = getMusicsDir()
 	fs.mkdirSync(musicsDirPath, { recursive: true })
 	for (const metadataFile of fs.readdirSync(metadata_localtion)) {
@@ -134,7 +177,11 @@ async function moveMusics() {
 	}
 }
 
-function moveSingleMusic(file, startLocation, endLocation) {
+/**
+ * Moves one file from `startLocation` to `endLocation` if it is an mp3 (copy then delete, so it
+ * works across filesystems). Other files are ignored; errors are logged, not thrown.
+ */
+function moveSingleMusic(file: string, startLocation: string, endLocation: string): void {
 	if (file.endsWith(".mp3")) {
 		try {
 			// copy+unlink so it also works across filesystems
@@ -149,8 +196,11 @@ function moveSingleMusic(file, startLocation, endLocation) {
 	}
 }
 
-async function saveBackup(v) {
-	let musicList = readBackFile();
+/**
+ * Appends a video id to the retry list (musicBackup.txt) unless it is already there.
+ */
+async function saveBackup(v: string): Promise<void> {
+	const musicList = readBackFile();
 
 	if (musicList.includes(v) || v == null) {
 		return;
@@ -164,11 +214,15 @@ async function saveBackup(v) {
 	});
 }
 
-export async function downloadBackupList() {
-	let musicList = readBackFile();
+/**
+ * Retries every video id in the retry list one by one, then rewrites the list so it only
+ * contains the ids that still failed. Logs how many succeeded and which failed.
+ */
+export async function downloadBackupList(): Promise<void> {
+	const musicList = readBackFile();
 	if (musicList.length == 0) return;
 	if (musicList.length == 1 && musicList[0] == "") return
-	let downloadMusics = [];
+	const downloadMusics: string[] = [];
 
 	for (let i = 0; i < musicList.length; i++) {
 		const v = musicList[i];
@@ -180,7 +234,7 @@ export async function downloadBackupList() {
 	}
 
 	const latestBackups = readBackFile();
-	let difference = latestBackups.filter((x) => !downloadMusics.includes(x));
+	const difference = latestBackups.filter((x) => !downloadMusics.includes(x));
 
 	console.log(
 		`downloaded ${downloadMusics.length} music(s), but ${difference} failed`,
@@ -191,12 +245,17 @@ export async function downloadBackupList() {
 	);
 }
 
-function readBackFile() {
+/**
+ * Reads the retry list file (creating it empty if missing) and returns its lines.
+ * An empty file yields [""].
+ */
+function readBackFile(): string[] {
 	if (!fs.existsSync(backupFile)) fs.writeFileSync(backupFile, "");
-	let musicsText = fs.readFileSync(backupFile).toString();
+	const musicsText = fs.readFileSync(backupFile).toString();
 	return musicsText.split("\n");
 }
 
+// When run directly (node dist/downloader.js): move finished songs and retry the failed ones
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	moveMusics()
 	downloadBackupList();
