@@ -76,33 +76,104 @@ export async function downloadAndSaveMetadata(
 	if (!fs.existsSync(folder)) {
 		fs.mkdirSync(folder)
 		fs.writeFileSync(path.join(folder, "data.json"), JSON.stringify(informations, null, 4))
-		if (isAllowedThumbnail(informations.thumbnail)) downloadImage(informations.thumbnail, path.join(folder, "thumbnail.jpg"))
+		// Wait for the cover so it can be embedded into the mp3 after the audio download
+		if (isAllowedThumbnail(informations.thumbnail)) await downloadImage(informations.thumbnail, path.join(folder, "thumbnail.jpg"))
 		download(v)
 	}
 }
 
 /**
  * Downloads an image over https and writes it to `file`. Gives up after 15s of inactivity,
- * ignores non-200 responses, and only logs errors (never throws).
+ * ignores non-200 responses, and only logs errors (never throws). The returned promise
+ * always resolves, once the file is written or the attempt has failed.
  */
-function downloadImage(url: string, file: string): void {
-	const req = https.request(url, function (response) {
-		if (response.statusCode !== 200) { response.resume(); return }
-		const data = new Transform()
+function downloadImage(url: string, file: string): Promise<void> {
+	return new Promise((resolve) => {
+		const req = https.request(url, function (response) {
+			if (response.statusCode !== 200) { response.resume(); resolve(); return }
+			const data = new Transform()
 
-		response.on('data', function (chunk) {
-			data.push(chunk);
-		});
+			response.on('data', function (chunk) {
+				data.push(chunk);
+			});
 
-		response.on('end', function () {
-			const buf = data.read();
-			if (buf) fs.writeFileSync(file, buf);
+			response.on('end', function () {
+				const buf = data.read();
+				if (buf) fs.writeFileSync(file, buf);
+				resolve()
+			});
+			response.on('error', (err) => { console.log(err); resolve() });
 		});
-		response.on('error', (err) => console.log(err));
-	});
-	req.setTimeout(15000, () => req.destroy());
-	req.on('error', (err) => console.log(err));
-	req.end();
+		req.setTimeout(15000, () => req.destroy());
+		req.on('error', (err) => { console.log(err); resolve() });
+		req.end();
+	})
+}
+
+/** Reads and parses a JSON file, returning an empty object if it is missing or invalid. */
+function readJson(file: string): Record<string, unknown> {
+	try {
+		return JSON.parse(fs.readFileSync(file).toString())
+	} catch {
+		return {}
+	}
+}
+
+/** Returns the value if it is a non-empty string, otherwise undefined. */
+const nonEmpty = (x: unknown): string | undefined => (typeof x === "string" && x.trim() ? x.trim() : undefined)
+
+/**
+ * Writes ID3 tags (title, artist, album, year, source url) and the square cover into every
+ * mp3 in metadata/<videoId>/ with ffmpeg. Values come from the extension's data.json, falling
+ * back to yt-dlp's info json (track/artist/album, then channel and upload year). The audio is
+ * copied untouched. Failures are logged and leave the untagged mp3 in place.
+ */
+function tagMp3(v: string): void {
+	const folder = path.join(metadata_localtion, v)
+	const files = fs.readdirSync(folder)
+	const infoFile = files.find((f) => f.endsWith(".info.json"))
+	const data = readJson(path.join(folder, "data.json"))
+	const info = infoFile ? readJson(path.join(folder, infoFile)) : {}
+
+	const title = nonEmpty(data.title) ?? nonEmpty(info.track) ?? nonEmpty(info.title)
+	const artist = nonEmpty(data.author) ?? nonEmpty(info.artist) ?? nonEmpty(info.channel)
+	const album = nonEmpty(data.album) ?? nonEmpty(info.album)
+	const yearCandidates = [data.year, info.release_year, nonEmpty(info.upload_date)?.slice(0, 4)]
+	const year = yearCandidates.map((y) => String(y ?? "")).find((y) => /^\d{4}$/.test(y))
+
+	const cover = path.join(folder, "thumbnail.jpg")
+	const hasCover = fs.existsSync(cover)
+
+	for (const file of files.filter((f) => f.endsWith(".mp3"))) {
+		const input = path.join(folder, file)
+		const output = path.join(folder, `tagging-${file}`)
+		const args = ["-loglevel", "error", "-y", "-i", input]
+		if (hasCover) args.push("-i", cover)
+		args.push("-map", "0:a")
+		if (hasCover) {
+			// Re-encode the cover (needed for the square crop); the audio is copied as is
+			args.push("-map", "1:v", "-c:v", "mjpeg", "-vf", "crop='min(iw,ih)':'min(iw,ih)'",
+				"-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)")
+		}
+		args.push("-c:a", "copy", "-id3v2_version", "3")
+		const tags: Record<string, string | undefined> = {
+			title, artist, album, album_artist: artist, date: year,
+			comment: `https://music.youtube.com/watch?v=${v}`,
+		}
+		for (const [key, value] of Object.entries(tags)) {
+			if (value) args.push("-metadata", `${key}=${value}`)
+		}
+		args.push(output)
+
+		try {
+			execFileSync("ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] })
+			fs.renameSync(output, input)
+			console.log(`Tagged ${file}`)
+		} catch (error) {
+			console.log(`error tagging ${file}: ${String(error).substring(0, 200)}`)
+			fs.rmSync(output, { force: true })
+		}
+	}
 }
 
 /**
@@ -141,6 +212,9 @@ export async function download(v: unknown): Promise<boolean> {
 	}
 	if (!isSuccess) {
 		saveBackup(v);
+	} else {
+		// Tag before moving so the music folder only ever receives finished files
+		tagMp3(v)
 	}
 	moveMusics()
 	return isSuccess;
