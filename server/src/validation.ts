@@ -1,5 +1,10 @@
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
-const THUMBNAIL_HOSTS = [/(^|\.)googleusercontent\.com$/, /(^|\.)ytimg\.com$/, /(^|\.)ggpht\.com$/]
+const THUMBNAIL_HOSTS = [
+	// Google/YouTube (the extension's thumbnail and yt-dlp's)
+	/(^|\.)googleusercontent\.com$/, /(^|\.)ytimg\.com$/, /(^|\.)ggpht\.com$/,
+	// Metadata providers' covers: Cover Art Archive (redirects to archive.org), iTunes, Deezer
+	/^coverartarchive\.org$/, /(^|\.)archive\.org$/, /(^|\.)mzstatic\.com$/, /(^|\.)dzcdn\.net$/,
+]
 
 /**
  * Checks that a value is a well-formed YouTube video id (11 chars of A-Z, a-z, 0-9, _ or -).
@@ -10,8 +15,8 @@ export function isValidVideoId(v: unknown): v is string {
 }
 
 /**
- * Checks that a thumbnail URL is https and hosted on a known Google/YouTube image domain,
- * so the server never fetches arbitrary URLs. Returns false for invalid URLs.
+ * Checks that a thumbnail/cover URL is https and hosted on a known image domain (Google/YouTube,
+ * Cover Art Archive, iTunes, Deezer), so the server never fetches arbitrary URLs. Returns false for invalid URLs.
  */
 export function isAllowedThumbnail(url: unknown): url is string {
 	if (typeof url !== "string") return false

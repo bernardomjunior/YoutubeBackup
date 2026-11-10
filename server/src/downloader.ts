@@ -3,7 +3,8 @@ import fsp from "fs/promises";
 import { fileURLToPath } from "url";
 import { tagMp3 } from "./audioTagger.js"
 import { metadataDir } from "./paths.js"
-import { isAllowedThumbnail, isValidVideoId } from "./validation.js"
+import { isValidVideoId } from "./validation.js"
+import { downloadCover } from "./coverDownload.js"
 import { downloadAudio } from "./ytdlp.js"
 import { isInLibrary, moveMusics } from "./musicLibrary.js"
 import { retryBackupList, saveBackup } from "./backupList.js"
@@ -51,28 +52,13 @@ export async function downloadAndSaveMetadata(
 	try {
 		await fsp.writeFile(path.join(folder, "data.json"), JSON.stringify(informations, null, 4))
 		// Wait for the cover so it can be embedded into the mp3 after the audio download
-		if (isAllowedThumbnail(informations.thumbnail)) await downloadImage(informations.thumbnail, path.join(folder, "thumbnail.jpg"))
+		if (informations.thumbnail) await downloadCover(informations.thumbnail, path.join(folder, "thumbnail.jpg"))
 	} catch (error) {
 		// Not fatal: the download can still run, it just lacks the extension's metadata/cover
 		console.log(`error saving metadata for ${v}: ${String(error).substring(0, 200)}`)
 	}
 	// Queued so downloads run one at a time; not awaited so the HTTP request is not held up
 	enqueue(() => download(v)).catch((error) => console.log(`error downloading ${v}: ${String(error).substring(0, 200)}`))
-}
-
-/**
- * Downloads an image over https and writes it to `file`. Gives up after 15s in total,
- * ignores non-2xx responses, and only logs errors (never throws). The returned promise
- * always resolves, once the file is written or the attempt has failed.
- */
-async function downloadImage(url: string, file: string): Promise<void> {
-	try {
-		const response = await fetch(url, { signal: AbortSignal.timeout(15000) })
-		if (!response.ok) return
-		await fsp.writeFile(file, Buffer.from(await response.arrayBuffer()))
-	} catch (error) {
-		console.log(`error downloading image: ${String(error).substring(0, 200)}`)
-	}
 }
 
 /**
