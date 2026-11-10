@@ -1,18 +1,22 @@
-import { execFileSync } from "child_process";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import path from "path";
 import fsp from "fs/promises";
 import os from "os"
 import { metadataDir } from "./paths.js"
 
+const execFileAsync = promisify(execFile)
+
 /**
  * Finds the user's music folder: the MUSIC_DIR env var if set, otherwise the XDG music
  * directory, otherwise ~/Music.
  */
-function getMusicsDir(): string {
+async function getMusicsDir(): Promise<string> {
 	const home = os.homedir()
 	if (process.env.MUSIC_DIR) return process.env.MUSIC_DIR
 	try {
-		const dir = execFileSync("xdg-user-dir", ["MUSIC"]).toString().trim()
+		const { stdout } = await execFileAsync("xdg-user-dir", ["MUSIC"])
+		const dir = stdout.trim()
 		if (dir && dir !== home) return dir
 	} catch { }
 	return path.join(home, "Music")
@@ -24,7 +28,7 @@ function getMusicsDir(): string {
  */
 export async function moveMusics(): Promise<void> {
 	try {
-		const musicsDirPath = getMusicsDir()
+		const musicsDirPath = await getMusicsDir()
 		await fsp.mkdir(musicsDirPath, { recursive: true })
 		const entries = await fsp.readdir(metadataDir, { withFileTypes: true })
 		for (const entry of entries) {

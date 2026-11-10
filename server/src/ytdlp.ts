@@ -1,14 +1,17 @@
-import { execFileSync } from "child_process";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import path from "path";
 import { metadataDir, ytDlpPath } from "./paths.js"
+
+const execFileAsync = promisify(execFile)
 
 /**
  * Runs yt-dlp to download a video's audio as mp3 (plus its info json) into metadata/<videoId>/.
  * yt-dlp exits with 0 on success (also when the file already exists) and non-zero on failure,
- * which makes execFileSync throw. Returns true on success and logs the error and returns
- * false on failure; never throws.
+ * which makes execFile reject. Resolves true on success; logs the error and resolves false
+ * on failure, so it never rejects.
  */
-export function downloadAudio(videoId: string): boolean {
+export async function downloadAudio(videoId: string): Promise<boolean> {
 	const args = [
 		"-f", "ba/b",
 		"-x",
@@ -19,7 +22,7 @@ export function downloadAudio(videoId: string): boolean {
 	];
 
 	try {
-		execFileSync(ytDlpPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+		await execFileAsync(ytDlpPath, args, { maxBuffer: 16 * 1024 * 1024 });
 		console.log("Downloaded " + videoId);
 		return true;
 	} catch (error) {

@@ -1,14 +1,13 @@
 import path from "path";
 import fsp from "fs/promises";
 import { fileURLToPath } from "url";
-import https from "https"
-import { Transform } from "stream"
 import { tagMp3 } from "./audioTagger.js"
 import { metadataDir } from "./paths.js"
 import { isAllowedThumbnail, isValidVideoId } from "./validation.js"
 import { downloadAudio } from "./ytdlp.js"
 import { moveMusics } from "./musicLibrary.js"
 import { retryBackupList, saveBackup } from "./backupList.js"
+import { enqueue } from "./queue.js"
 
 /**
  * Returns the value truncated to 500 characters if it is a string, otherwise undefined.
@@ -57,35 +56,23 @@ export async function downloadAndSaveMetadata(
 		// Not fatal: the download can still run, it just lacks the extension's metadata/cover
 		console.log(`error saving metadata for ${v}: ${String(error).substring(0, 200)}`)
 	}
-	download(v).catch((error) => console.log(`error downloading ${v}: ${String(error).substring(0, 200)}`))
+	// Queued so downloads run one at a time; not awaited so the HTTP request is not held up
+	enqueue(() => download(v)).catch((error) => console.log(`error downloading ${v}: ${String(error).substring(0, 200)}`))
 }
 
 /**
- * Downloads an image over https and writes it to `file`. Gives up after 15s of inactivity,
- * ignores non-200 responses, and only logs errors (never throws). The returned promise
+ * Downloads an image over https and writes it to `file`. Gives up after 15s in total,
+ * ignores non-2xx responses, and only logs errors (never throws). The returned promise
  * always resolves, once the file is written or the attempt has failed.
  */
-function downloadImage(url: string, file: string): Promise<void> {
-	return new Promise((resolve) => {
-		const req = https.request(url, function (response) {
-			if (response.statusCode !== 200) { response.resume(); resolve(); return }
-			const data = new Transform()
-
-			response.on('data', function (chunk) {
-				data.push(chunk);
-			});
-
-			response.on('end', function () {
-				const buf = data.read();
-				if (!buf) { resolve(); return }
-				fsp.writeFile(file, buf).catch((err) => console.log(err)).then(() => resolve())
-			});
-			response.on('error', (err) => { console.log(err); resolve() });
-		});
-		req.setTimeout(15000, () => req.destroy());
-		req.on('error', (err) => { console.log(err); resolve() });
-		req.end();
-	})
+async function downloadImage(url: string, file: string): Promise<void> {
+	try {
+		const response = await fetch(url, { signal: AbortSignal.timeout(15000) })
+		if (!response.ok) return
+		await fsp.writeFile(file, Buffer.from(await response.arrayBuffer()))
+	} catch (error) {
+		console.log(`error downloading image: ${String(error).substring(0, 200)}`)
+	}
 }
 
 /**
@@ -96,20 +83,24 @@ function downloadImage(url: string, file: string): Promise<void> {
 export async function download(v: unknown): Promise<boolean> {
 	if (!isValidVideoId(v)) return false
 
-	const isSuccess = downloadAudio(v)
+	const isSuccess = await downloadAudio(v)
 	if (!isSuccess) {
 		await saveBackup(v)
 	} else {
 		// Tag before moving so the music folder only ever receives finished files
-		tagMp3(path.join(metadataDir, v), v)
+		await tagMp3(path.join(metadataDir, v), v)
 	}
 	await moveMusics()
 	return isSuccess
 }
 
-/** Retries every video id in the retry list (see retryBackupList). */
+/**
+ * Retries every video id in the retry list (see retryBackupList). Queued behind any download
+ * in progress; the downloads it triggers run inside this one queue slot, so they are not
+ * queued again (that would wait on itself).
+ */
 export function downloadBackupList(): Promise<void> {
-	return retryBackupList(download)
+	return enqueue(() => retryBackupList(download)).catch((error) => console.log(`error retrying backups: ${String(error).substring(0, 200)}`))
 }
 
 // When run directly (node dist/downloader.js): move finished songs and retry the failed ones
