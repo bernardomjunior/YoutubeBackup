@@ -1,5 +1,6 @@
 import express, { type Request, type Response } from "express"
-import { downloadAndSaveMetadata, downloadBackupList, isValidVideoId } from "./downloader.js"
+import { downloadAndSaveMetadata, downloadBackupList } from "./downloader.js"
+import { isValidVideoId } from "./validation.js"
 
 const app = express();
 const port = Number(process.env.PORT) || 8080;
