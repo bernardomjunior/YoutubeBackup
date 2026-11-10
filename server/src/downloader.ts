@@ -1,6 +1,7 @@
 import { execFileSync } from "child_process";
 import path from "path";
 import fs from "fs";
+import fsp from "fs/promises";
 import { fileURLToPath } from "url";
 import os from "os"
 import https from "https"
@@ -15,11 +16,11 @@ const root = path.resolve(here, "..");
 // Prefer the yt-dlp binary installed by scripts/install.sh, fall back to PATH
 const localYtDlp = path.join(root, "bin", "yt-dlp");
 const yt_dlp = fs.existsSync(localYtDlp) ? localYtDlp : "yt-dlp";
-const metadata_localtion = path.join(root, "metadata");
+const metadataDir = path.join(root, "metadata");
 // Always kept in src/ so the list survives rebuilds of dist/
 const backupFile = path.join(root, "src", "musicBackup.txt");
 
-fs.mkdirSync(metadata_localtion, { recursive: true });
+fs.mkdirSync(metadataDir, { recursive: true });
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
 const THUMBNAIL_HOSTS = [/(^|\.)googleusercontent\.com$/, /(^|\.)ytimg\.com$/, /(^|\.)ggpht\.com$/]
@@ -73,14 +74,27 @@ export async function downloadAndSaveMetadata(
 		album: str(album),
 		year: str(year),
 	}
-	const folder = path.join(metadata_localtion, v)
-	if (!fs.existsSync(folder)) {
-		fs.mkdirSync(folder)
-		fs.writeFileSync(path.join(folder, "data.json"), JSON.stringify(informations, null, 4))
+	const folder = path.join(metadataDir, v)
+	try {
+		// Non-recursive mkdir fails with EEXIST if the song was already handled, which also
+		// avoids a race between the existence check and the creation
+		await fsp.mkdir(folder)
+	} catch (error) {
+		// EEXIST is the normal "already handled" case; anything else is logged, never thrown
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+			console.log(`error creating folder for ${v}: ${String(error).substring(0, 200)}`)
+		}
+		return
+	}
+	try {
+		await fsp.writeFile(path.join(folder, "data.json"), JSON.stringify(informations, null, 4))
 		// Wait for the cover so it can be embedded into the mp3 after the audio download
 		if (isAllowedThumbnail(informations.thumbnail)) await downloadImage(informations.thumbnail, path.join(folder, "thumbnail.jpg"))
-		download(v)
+	} catch (error) {
+		// Not fatal: the download can still run, it just lacks the extension's metadata/cover
+		console.log(`error saving metadata for ${v}: ${String(error).substring(0, 200)}`)
 	}
+	download(v).catch((error) => console.log(`error downloading ${v}: ${String(error).substring(0, 200)}`))
 }
 
 /**
@@ -100,8 +114,8 @@ function downloadImage(url: string, file: string): Promise<void> {
 
 			response.on('end', function () {
 				const buf = data.read();
-				if (buf) fs.writeFileSync(file, buf);
-				resolve()
+				if (!buf) { resolve(); return }
+				fsp.writeFile(file, buf).catch((err) => console.log(err)).then(() => resolve())
 			});
 			response.on('error', (err) => { console.log(err); resolve() });
 		});
@@ -114,7 +128,8 @@ function downloadImage(url: string, file: string): Promise<void> {
 /**
  * Downloads a video's audio as mp3 (plus its info json) into metadata/<videoId>/ using yt-dlp,
  * then moves finished mp3 files to the music folder. Failed ids are saved to the backup list
- * so they can be retried later. Returns true if the song was downloaded or already existed.
+ * so they can be retried later. Returns true if yt-dlp exited successfully (this includes
+ * songs that were already downloaded).
  */
 export async function download(v: unknown): Promise<boolean> {
 	if (!isValidVideoId(v)) return false
@@ -124,34 +139,28 @@ export async function download(v: unknown): Promise<boolean> {
 		"-x",
 		"--audio-format", "mp3",
 		"--write-info-json",
-		"-P", path.join(metadata_localtion, v),
+		"-P", path.join(metadataDir, v),
 		"--", `https://www.youtube.com/watch?v=${v}`,
 	];
 
+	// yt-dlp exits with 0 on success (also when the file already exists) and non-zero on
+	// failure, which makes execFileSync throw
 	let isSuccess = false;
-	let result = ""
-
 	try {
-		result = execFileSync(yt_dlp, args, { stdio: ["ignore", "pipe", "pipe"] }).toString();
+		execFileSync(yt_dlp, args, { stdio: ["ignore", "pipe", "pipe"] });
+		isSuccess = true;
+		console.log("Downloaded " + v);
 	} catch (error) {
 		console.log(`error on ${v}: ${String(error).substring(0, 200)}`);
 	}
-	if (result.includes("Deleting original")) {
-		console.log("Downloaded " + v);
-		isSuccess = true;
-	} else if (result.includes("has already been downloaded")) {
-		console.log("Duplicated " + v);
-		isSuccess = true;
-	} else {
-		console.log(result);
-	}
+
 	if (!isSuccess) {
-		saveBackup(v);
+		await saveBackup(v);
 	} else {
 		// Tag before moving so the music folder only ever receives finished files
-		tagMp3(path.join(metadata_localtion, v), v)
+		tagMp3(path.join(metadataDir, v), v)
 	}
-	moveMusics()
+	await moveMusics()
 	return isSuccess;
 }
 
@@ -174,15 +183,19 @@ function getMusicsDir(): string {
  * creating that folder if needed.
  */
 async function moveMusics(): Promise<void> {
-	const musicsDirPath = getMusicsDir()
-	fs.mkdirSync(musicsDirPath, { recursive: true })
-	for (const metadataFile of fs.readdirSync(metadata_localtion)) {
-		const musicPath = path.join(metadata_localtion, metadataFile)
-		if (fs.statSync(musicPath).isDirectory()) {
-			for (const file of fs.readdirSync(musicPath)) {
-				moveSingleMusic(file, musicPath, musicsDirPath)
+	try {
+		const musicsDirPath = getMusicsDir()
+		await fsp.mkdir(musicsDirPath, { recursive: true })
+		const entries = await fsp.readdir(metadataDir, { withFileTypes: true })
+		for (const entry of entries) {
+			if (!entry.isDirectory()) continue
+			const musicPath = path.join(metadataDir, entry.name)
+			for (const file of await fsp.readdir(musicPath)) {
+				await moveSingleMusic(file, musicPath, musicsDirPath)
 			}
 		}
+	} catch (error) {
+		console.log(`error moving musics: ${String(error).substring(0, 200)}`)
 	}
 }
 
@@ -190,18 +203,17 @@ async function moveMusics(): Promise<void> {
  * Moves one file from `startLocation` to `endLocation` if it is an mp3 (copy then delete, so it
  * works across filesystems). Other files are ignored; errors are logged, not thrown.
  */
-function moveSingleMusic(file: string, startLocation: string, endLocation: string): void {
-	if (file.endsWith(".mp3")) {
-		try {
-			// copy+unlink so it also works across filesystems
-			const oldMusicPath = path.join(startLocation, file)
-			const newMusicPath = path.join(endLocation, file)
-			fs.copyFileSync(oldMusicPath, newMusicPath)
-			fs.unlinkSync(oldMusicPath)
-			console.log(`Successfully moved ${file} to musicsFolder`)
-		} catch (err) {
-			console.log(err)
-		}
+async function moveSingleMusic(file: string, startLocation: string, endLocation: string): Promise<void> {
+	if (!file.endsWith(".mp3")) return
+	try {
+		// copy+unlink so it also works across filesystems
+		const oldMusicPath = path.join(startLocation, file)
+		const newMusicPath = path.join(endLocation, file)
+		await fsp.copyFile(oldMusicPath, newMusicPath)
+		await fsp.unlink(oldMusicPath)
+		console.log(`Successfully moved ${file} to musicsFolder`)
+	} catch (err) {
+		console.log(err)
 	}
 }
 
@@ -209,18 +221,15 @@ function moveSingleMusic(file: string, startLocation: string, endLocation: strin
  * Appends a video id to the retry list (musicBackup.txt) unless it is already there.
  */
 async function saveBackup(v: string): Promise<void> {
-	const musicList = readBackFile();
+	const musicList = await readBackFile();
+	if (musicList.includes(v)) return;
 
-	if (musicList.includes(v) || v == null) {
-		return;
+	try {
+		await fsp.appendFile(backupFile, v + "\n");
+		console.log("saved " + v + " to the retry list");
+	} catch (err) {
+		console.log(err);
 	}
-
-	fs.appendFile(backupFile, v + "\n", (err) => {
-		if (err) {
-			return console.log(err);
-		}
-		console.log("salvou back file de " + v);
-	});
 }
 
 /**
@@ -228,13 +237,11 @@ async function saveBackup(v: string): Promise<void> {
  * contains the ids that still failed. Logs how many succeeded and which failed.
  */
 export async function downloadBackupList(): Promise<void> {
-	const musicList = readBackFile();
+	const musicList = await readBackFile();
 	if (musicList.length == 0) return;
-	if (musicList.length == 1 && musicList[0] == "") return
 	const downloadMusics: string[] = [];
 
-	for (let i = 0; i < musicList.length; i++) {
-		const v = musicList[i];
+	for (const v of musicList) {
 		if (!isValidVideoId(v)) continue;
 		const hasDownloaded = await download(v);
 		if (hasDownloaded) {
@@ -242,30 +249,40 @@ export async function downloadBackupList(): Promise<void> {
 		}
 	}
 
-	const latestBackups = readBackFile();
+	const latestBackups = await readBackFile();
 	const difference = latestBackups.filter((x) => !downloadMusics.includes(x));
 
 	console.log(
 		`downloaded ${downloadMusics.length} music(s), but ${difference} failed`,
 	);
-	fs.writeFileSync(
-		backupFile,
-		difference.join("\n"),
-	);
+	// One id per line with a trailing newline, so the next append starts on a fresh line
+	await fsp.writeFile(backupFile, difference.map((x) => x + "\n").join(""));
 }
 
 /**
- * Reads the retry list file (creating it empty if missing) and returns its lines.
- * An empty file yields [""].
+ * Reads the retry list file (creating it empty if missing) and returns its ids, one per
+ * non-blank line. An empty file yields an empty list.
  */
-function readBackFile(): string[] {
-	if (!fs.existsSync(backupFile)) fs.writeFileSync(backupFile, "");
-	const musicsText = fs.readFileSync(backupFile).toString();
-	return musicsText.split("\n");
+async function readBackFile(): Promise<string[]> {
+	try {
+		const text = await fsp.readFile(backupFile, "utf8")
+		return text.split("\n").map((line) => line.trim()).filter(Boolean)
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+			await fsp.writeFile(backupFile, "").catch((err) => console.log(err))
+		} else {
+			console.log(`error reading retry list: ${String(error).substring(0, 200)}`)
+		}
+		return []
+	}
 }
 
 // When run directly (node dist/downloader.js): move finished songs and retry the failed ones
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	moveMusics()
-	downloadBackupList();
+	try {
+		await moveMusics()
+		await downloadBackupList()
+	} catch (error) {
+		console.log(`error running downloader: ${String(error).substring(0, 200)}`)
+	}
 }
