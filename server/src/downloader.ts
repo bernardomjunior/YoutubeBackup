@@ -5,7 +5,7 @@ import { tagMp3 } from "./audioTagger.js"
 import { metadataDir } from "./paths.js"
 import { isAllowedThumbnail, isValidVideoId } from "./validation.js"
 import { downloadAudio } from "./ytdlp.js"
-import { moveMusics } from "./musicLibrary.js"
+import { isInLibrary, moveMusics } from "./musicLibrary.js"
 import { retryBackupList, saveBackup } from "./backupList.js"
 import { enqueue } from "./queue.js"
 
@@ -78,10 +78,14 @@ async function downloadImage(url: string, file: string): Promise<void> {
 /**
  * Downloads a video's audio as mp3 with yt-dlp, tags it, then moves finished mp3 files to the
  * music folder. Failed ids are saved to the backup list so they can be retried later.
- * Returns true if yt-dlp succeeded (this includes songs that were already downloaded).
+ * Returns true if yt-dlp succeeded (this includes songs that were already downloaded). A song
+ * already in the library returns true at once: no yt-dlp run and nothing changes. A tagging
+ * failure leaves the mp3 in its folder with tagError.txt and is not retried (the download itself
+ * succeeded).
  */
 export async function download(v: unknown): Promise<boolean> {
 	if (!isValidVideoId(v)) return false
+	if (await isInLibrary(v)) return true
 
 	const isSuccess = await downloadAudio(v)
 	if (!isSuccess) {

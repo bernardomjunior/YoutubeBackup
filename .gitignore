@@ -146,3 +146,6 @@ $.mp4
 **/daemon
 # local yt-dlp binary
 server/bin/
+# live downloads and the library index (the test samples are in server/test/fixtures)
+server/metadata/
+server/musicIndex.json
