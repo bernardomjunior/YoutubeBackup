@@ -22,7 +22,7 @@ music folder.
 - Keeps the YouTube video id inside the file's tags, not in its name.
 - Skips songs already in your library and retries failed downloads every time the server starts.
 
-How it all works, with every rule and setting, is in [PLAN.md](PLAN.md).
+How it all works, with every rule and setting, is in [SPEC.md](SPEC.md).
 
 ## Requirements
 
@@ -48,7 +48,7 @@ Run from the project root (`make help` lists them):
 - `make test`: builds the server and runs its tests.
 - `make zip-extension`: zips the extension to `~/Downloads`.
 
-Logs: `journalctl --user -u youtube-backup`. Settings go in `server/.env`; see [PLAN.md](PLAN.md) for the
+Logs: `journalctl --user -u youtube-backup`. Settings go in `server/.env`; see [SPEC.md](SPEC.md) for the
 variables.
 
 ## Load the Firefox extension
