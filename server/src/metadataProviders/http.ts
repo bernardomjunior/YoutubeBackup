@@ -1,4 +1,5 @@
 /** Small helpers shared by the providers that talk to a web service (no provider-specific code). */
+import { intEnv } from "../config.js"
 
 export type FetchResult =
 	| { status: "ok"; data: unknown }
@@ -41,8 +42,13 @@ export function positiveInt(x: unknown): number | undefined {
 /** The first 4-digit year of a date such as "2014-04-14T12:00:00Z" or "2014", else undefined. */
 export const yearOf = (date: unknown): string | undefined => (typeof date === "string" ? date.match(/^\d{4}/)?.[0] : undefined)
 
+export interface Throttle {
+	interval: number
+	wait(): Promise<void>
+}
+
 /** Spaces out requests to one service: `wait()` resolves at least `interval` ms after the previous slot. */
-export function createThrottle(interval: number) {
+export function createThrottle(interval: number): Throttle {
 	let nextSlot = 0
 	return {
 		interval,
@@ -53,4 +59,25 @@ export function createThrottle(interval: number) {
 			if (slot > now) await new Promise((resolve) => setTimeout(resolve, slot - now))
 		},
 	}
+}
+
+const throttles = new Map<string, Throttle>()
+
+/**
+ * The one throttle of an outside service, shared by everything that calls it. Its interval is
+ * `<SERVICE>_INTERVAL_MS` (e.g. `DEEZER_INTERVAL_MS`), or `fallbackMs`. Every request to an
+ * outside server must wait on one of these first.
+ */
+export function serviceThrottle(service: string, fallbackMs: number): Throttle {
+	let throttle = throttles.get(service)
+	if (!throttle) {
+		throttle = createThrottle(intEnv(`${service.toUpperCase()}_INTERVAL_MS`, fallbackMs))
+		throttles.set(service, throttle)
+	}
+	return throttle
+}
+
+/** Turns every wait off. Only for tests, which never reach a real service. */
+export function disableThrottles(): void {
+	for (const throttle of throttles.values()) throttle.interval = 0
 }

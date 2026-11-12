@@ -23,11 +23,11 @@ new tool on your system, so it is asked about before it is added.
 
 ## F3. Re-download everything (one-time operation)
 Rebuild the library with the current naming and tagging:
-1. Append every id from `server/test/fixtures/` to `server/src/musicBackup.txt` (skipping ids already there,
-   such as `pFoja4b0ZFo`; ids must be valid, one per line).
-2. Empty the music folder (the index drops the entries whose files are gone).
-3. Run `make restart`. On start the server retries the whole list with the new naming and tagging (SPEC
-   section 4). A failed id stays in the list for the next start.
+1. Empty the music folder (the index drops the entries whose files are gone).
+2. For every id in `server/test/fixtures/`, create `server/work/requests/<id>.json` containing
+   `{ "videoId": "<id>" }` (skip ids that already have a request). No restart is needed: the download stage
+   picks them up one per `DOWNLOAD_TICK_MS` and they go through the current naming and tagging (SPEC
+   section 4). A failed id stays in `requests/` with its `<id>.error.txt`.
 
 This empties your music folder, so it is only run after you confirm. Set `MUSICBRAINZ_CONTACT` first if you
 want MusicBrainz used for these songs.

@@ -1,6 +1,9 @@
 import { judge } from "../similarity.js"
-import { asArray, asRecord, clean, fetchJson, positiveInt, yearOf } from "./http.js"
+import { asArray, asRecord, clean, fetchJson, positiveInt, serviceThrottle, yearOf } from "./http.js"
 import type { MetadataProvider, ProviderResult, TrackMetadata, TrackQuery } from "./types.js"
+
+/** Deezer allows 50 requests per 5 seconds; this stays far below it (`DEEZER_INTERVAL_MS`). */
+const throttle = serviceThrottle("deezer", 500)
 
 /** Reads what `GET /track/<id>` adds to a search hit: position, disc, release date, ISRC, bigger cover. */
 function readTrack(data: unknown): Partial<TrackMetadata> {
@@ -17,6 +20,7 @@ function readTrack(data: unknown): Partial<TrackMetadata> {
 
 async function search(term: string, query: TrackQuery, signal: AbortSignal): Promise<ProviderResult> {
 	// Deezer's advanced syntax (artist:"..." track:"...") returned nothing in practice; a plain query works
+	await throttle.wait()
 	const response = await fetchJson(`https://api.deezer.com/search?${new URLSearchParams({ q: term, limit: "5" })}`, signal)
 	if (response.status === "error") return response
 	if (response.status === "notfound") return { status: "no-match" }
@@ -44,6 +48,7 @@ async function search(term: string, query: TrackQuery, signal: AbortSignal): Pro
 	// A second request for the track number and release date; if it fails the search data is still used
 	const id = positiveInt(best.hit.id)
 	if (id) {
+		await throttle.wait()
 		const detail = await fetchJson(`https://api.deezer.com/track/${id}`, signal)
 		if (detail.status === "ok") {
 			for (const [key, value] of Object.entries(readTrack(detail.data))) if (value !== undefined) (metadata as Record<string, unknown>)[key] = value

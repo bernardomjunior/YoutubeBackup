@@ -1,6 +1,9 @@
 import { judge } from "../similarity.js"
-import { asArray, asRecord, clean, fetchJson, positiveInt, yearOf } from "./http.js"
+import { asArray, asRecord, clean, fetchJson, positiveInt, serviceThrottle, yearOf } from "./http.js"
 import type { MetadataProvider, ProviderResult, TrackMetadata, TrackQuery } from "./types.js"
+
+/** The iTunes Search API allows about 20 requests per minute (`ITUNES_INTERVAL_MS`). */
+const throttle = serviceThrottle("itunes", 3000)
 
 /** Artwork comes as 100x100; the same URL with a bigger size gives a 600x600 image. */
 const bigger = (url: string): string => url.replace(/\/\d+x\d+bb\.(jpg|png)$/, "/600x600bb.$1")
@@ -9,6 +12,7 @@ async function search(term: string, query: TrackQuery, signal: AbortSignal): Pro
 	const params = new URLSearchParams({
 		term, media: "music", entity: "song", limit: "5", country: process.env.ITUNES_COUNTRY?.trim() || "US",
 	})
+	await throttle.wait()
 	const response = await fetchJson(`https://itunes.apple.com/search?${params}`, signal)
 	if (response.status === "error") return response
 	if (response.status === "notfound") return { status: "no-match" }

@@ -2,7 +2,8 @@
 import { test, describe, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import { fixture, stubFetch } from "../testSupport.js"
-import musicbrainz, { throttle } from "./musicbrainz.js"
+import { disableThrottles } from "./http.js"
+import musicbrainz from "./musicbrainz.js"
 import itunes from "./itunes.js"
 import deezer from "./deezer.js"
 import lrclib from "./lrclib.js"
@@ -11,6 +12,9 @@ import type { TrackQuery } from "./types.js"
 
 const query: TrackQuery = { videoId: "pB-5XG-DbAA", title: "Stay With Me", artist: "Sam Smith", durationSec: 172, kind: "video" }
 const signal = () => new AbortController().signal
+
+// Every provider was imported above, so every throttle exists; the responses are recorded, not real
+disableThrottles()
 
 let restore: (() => void) | undefined
 afterEach(() => { restore?.(); restore = undefined })
@@ -23,7 +27,6 @@ const stub = (handler: Parameters<typeof stubFetch>[0]) => {
 describe("musicbrainz", () => {
 	const previous = process.env.MUSICBRAINZ_CONTACT
 	process.env.MUSICBRAINZ_CONTACT = "tests@example.invalid"
-	throttle.interval = 0
 
 	test("is unavailable without MUSICBRAINZ_CONTACT", () => {
 		delete process.env.MUSICBRAINZ_CONTACT

@@ -1,9 +1,9 @@
 import { judge, stringScore, versionWords } from "../similarity.js"
-import { asArray, asRecord, clean, createThrottle, fetchJson, positiveInt, yearOf } from "./http.js"
+import { asArray, asRecord, clean, fetchJson, positiveInt, serviceThrottle, yearOf } from "./http.js"
 import type { MetadataProvider, ProviderResult, TrackMetadata, TrackQuery } from "./types.js"
 
-/** MusicBrainz allows 1 request per second. Exported so tests can turn the wait off. */
-export const throttle = createThrottle(1000)
+/** MusicBrainz allows 1 request per second (`MUSICBRAINZ_INTERVAL_MS`). */
+const throttle = serviceThrottle("musicbrainz", 1000)
 
 const LUCENE_SPECIAL = /[+\-!(){}[\]^"~*?:\\/&|]/g
 const escapeLucene = (value: string): string => value.replace(LUCENE_SPECIAL, "\\$&")

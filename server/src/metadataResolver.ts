@@ -10,7 +10,7 @@ const WANTED: ReadonlyArray<keyof TrackMetadata> = [
 
 export interface Resolution {
 	metadata: Partial<TrackMetadata>
-	/** Which provider supplied each field (an audit trail for resolved.json). */
+	/** Which provider supplied each field (an audit trail for track.json). */
 	sources: Record<string, string>
 	/** The cover of every provider that matched, in chain order, so a failed download can try the next. */
 	coverUrls: string[]
@@ -20,7 +20,7 @@ export interface ResolveOptions {
 	minConfidence?: number
 	/** Per provider request; default `METADATA_TIMEOUT_MS` or 10 s. */
 	timeoutMs?: number
-	/** Total for one song, so the download queue is never blocked for long; default 30 s. */
+	/** Total for one song, so the gather stage is never blocked for long; default 30 s. */
 	budgetMs?: number
 }
 

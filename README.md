@@ -20,7 +20,9 @@ music folder.
   `MUSICBRAINZ_CONTACT`). Songs with no match are tagged with what YouTube knows.
 - Saves timed lyrics next to the song as a `.lrc` file with the same name.
 - Keeps the YouTube video id inside the file's tags, not in its name.
-- Skips songs already in your library and retries failed downloads every time the server starts.
+- Skips songs already in your library. A failed song is tried again a few times with a growing wait, then
+  left alone until the server restarts, so no outside service is asked over and over.
+- Spaces out its requests: every outside service has a minimum interval you can change.
 
 How it all works, with every rule and setting, is in [SPEC.md](SPEC.md).
 
@@ -50,6 +52,24 @@ Run from the project root (`make help` lists them):
 
 Logs: `journalctl --user -u youtube-backup`. Settings go in `server/.env`; see [SPEC.md](SPEC.md) for the
 variables.
+
+## How it is built
+
+The server is four parts that never call each other. Each one only reads the folder the previous one filled
+(under `server/work/`), so any of them can be replaced alone:
+
+| Part | Reads | Writes |
+|---|---|---|
+| HTTP endpoint | the extension's request | `requests/<id>.json` |
+| download stage | `requests/` | `downloaded/<id>/` (the audio, through a download provider: yt-dlp today) |
+| gather stage | `downloaded/` | `gathered/<id>/` (every tag value, the cover, the lyrics) |
+| tag stage | `gathered/` | the mp3 in your music folder, and `done/<id>/` |
+
+## When a song does not arrive
+
+Look for it in `server/work/`: the folder it sits in tells you which part failed, and `<id>.error.txt` next
+to it says why. After a few attempts the server leaves the song alone; `make restart` makes it try again.
+To give up on a song, delete its file in `requests/` or its folder.
 
 ## Load the Firefox extension
 

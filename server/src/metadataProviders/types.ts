@@ -33,7 +33,7 @@ export type ProviderResult =
 	| { status: "error"; reason: string }    // timeout, 429, 5xx, bad JSON, network
 
 export interface MetadataProvider {
-	/** Stable id used in env config and in resolved.json, e.g. "musicbrainz". */
+	/** Stable id used in env config and in track.json, e.g. "musicbrainz". */
 	readonly name: string
 	/** True if it needs an API key/token; such providers are phase 2. */
 	readonly requiresKey: boolean

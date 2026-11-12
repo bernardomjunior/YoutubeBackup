@@ -4,7 +4,8 @@ import path from "path";
 import fsp from "fs/promises";
 import { constants } from "fs";
 import os from "os"
-import { indexFile, metadataDir } from "./paths.js"
+import { indexFile } from "./paths.js"
+import { LRC_FILE, TAGGED_FILE, TRACK_FILE } from "./pipeline/jobFiles.js"
 import { readJson } from "./jsonFile.js"
 import { readIndex, writeIndex, type IndexEntry } from "./musicIndex.js"
 import { planMove, type NewSong } from "./naming.js"
@@ -15,7 +16,7 @@ const execFileAsync = promisify(execFile)
  * Finds the user's music folder: the MUSIC_DIR env var if set, otherwise the XDG music
  * directory, otherwise ~/Music.
  */
-async function getMusicsDir(): Promise<string> {
+export async function getMusicsDir(): Promise<string> {
 	const home = os.homedir()
 	if (process.env.MUSIC_DIR) return process.env.MUSIC_DIR
 	try {
@@ -32,29 +33,6 @@ export async function isInLibrary(videoId: string): Promise<boolean> {
 	return index.some((e) => e.videoId === videoId)
 }
 
-/**
- * Scans every metadata/<videoId>/ folder and moves each finished song (tagged, with a
- * resolved.json and no tagError.txt) into the music folder, creating that folder if needed.
- * Errors are logged, never thrown.
- */
-export async function moveMusics(): Promise<void> {
-	try {
-		const musicsDirPath = await getMusicsDir()
-		await fsp.mkdir(musicsDirPath, { recursive: true })
-		const entries = await fsp.readdir(metadataDir, { withFileTypes: true })
-		for (const entry of entries) {
-			if (!entry.isDirectory()) continue
-			try {
-				await moveSong(path.join(metadataDir, entry.name), musicsDirPath, indexFile)
-			} catch (error) {
-				console.log(`error moving ${entry.name}: ${String(error).substring(0, 200)}`)
-			}
-		}
-	} catch (error) {
-		console.log(`error moving musics: ${String(error).substring(0, 200)}`)
-	}
-}
-
 /** Renames without ever replacing: `link` fails if the target exists, unlike `rename`. */
 async function renameNoOverwrite(from: string, to: string): Promise<void> {
 	await fsp.link(from, to)
@@ -66,23 +44,25 @@ const lrcOf = (mp3: string): string => mp3.replace(/\.mp3$/i, ".lrc")
 const str = (x: unknown): string | undefined => (typeof x === "string" && x ? x : undefined)
 
 /**
- * Moves one finished song from its metadata folder into the music folder under the name chosen by
- * `planMove`, together with its `.lrc`. Nothing is ever overwritten: if a step fails the error is
- * logged and the mp3 stays in the folder, so the next run retries it. A folder with `tagError.txt`
- * or without `resolved.json` is skipped. `indexFile` is updated after each successful step.
+ * Moves one tagged song (tagged.mp3, described by track.json) from its folder into the music
+ * folder under the name chosen by `planMove`, together with lyrics.lrc. Nothing is ever
+ * overwritten. `indexPath` is updated after each successful step.
+ *
+ * Returns true when the mp3 has left the folder: it was moved, or it was a duplicate and was
+ * discarded. Returns false when it is still there (no tagged.mp3 or track.json, or a step
+ * failed and was logged), so the caller can try again later.
  */
-export async function moveSong(folder: string, musicDir: string, indexPath: string): Promise<void> {
+export async function moveSong(folder: string, musicDir: string, indexPath: string): Promise<boolean> {
 	const files = await fsp.readdir(folder)
-	if (files.includes("tagError.txt") || !files.includes("resolved.json")) return
-	const mp3 = files.find((f) => f.endsWith(".mp3") && !f.startsWith("tagging-"))
-	if (!mp3) return
-	const lrc = files.find((f) => f.endsWith(".lrc"))
+	if (!files.includes(TRACK_FILE) || !files.includes(TAGGED_FILE)) return false
+	const mp3 = TAGGED_FILE
+	const lrc = files.includes(LRC_FILE) ? LRC_FILE : undefined
 
-	const resolved = await readJson(path.join(folder, "resolved.json"))
+	const resolved = await readJson(path.join(folder, TRACK_FILE))
 	const title = str(resolved.title)
 	if (!title) {
-		console.log(`skipping ${folder}: resolved.json has no title`)
-		return
+		console.log(`skipping ${folder}: ${TRACK_FILE} has no title`)
+		return false
 	}
 	const artists = Array.isArray(resolved.artists) ? resolved.artists : []
 	const song: NewSong = {
@@ -103,7 +83,7 @@ export async function moveSong(folder: string, musicDir: string, indexPath: stri
 		await fsp.rm(source, { force: true })
 		if (sourceLrc) await fsp.rm(sourceLrc, { force: true })
 		console.log(`${song.videoId} is already in the music folder, discarded the new copy`)
-		return
+		return true
 	}
 
 	// Rename the existing song first (it fails rather than overwrite); its .lrc follows it
@@ -113,7 +93,7 @@ export async function moveSong(folder: string, musicDir: string, indexPath: stri
 			await renameNoOverwrite(path.join(musicDir, entry.fileName), path.join(musicDir, to))
 		} catch (error) {
 			console.log(`error renaming ${entry.fileName} to ${to}: ${String(error).substring(0, 200)}`)
-			return
+			return false
 		}
 		let hasLrc = entry.hasLrc
 		if (entry.hasLrc) {
@@ -133,8 +113,8 @@ export async function moveSong(folder: string, musicDir: string, indexPath: stri
 	try {
 		await fsp.copyFile(source, destination, constants.COPYFILE_EXCL)
 	} catch (error) {
-		console.log(`error moving ${mp3} to ${plan.fileName}: ${String(error).substring(0, 200)}`)
-		return
+		console.log(`error moving ${song.videoId} to ${plan.fileName}: ${String(error).substring(0, 200)}`)
+		return false
 	}
 	const added: IndexEntry = {
 		videoId: song.videoId, fileName: plan.fileName, title: song.title, artist: song.artist,
@@ -152,7 +132,8 @@ export async function moveSong(folder: string, musicDir: string, indexPath: stri
 			await fsp.unlink(sourceLrc)
 			await writeIndex(indexPath, index.map((e) => (e === added ? { ...e, hasLrc: true } : e)))
 		} catch (error) {
-			console.log(`error moving ${lrc}: ${String(error).substring(0, 200)}`)
+			console.log(`error moving the lyrics of ${song.videoId}: ${String(error).substring(0, 200)}`)
 		}
 	}
+	return true
 }

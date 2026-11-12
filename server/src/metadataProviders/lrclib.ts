@@ -1,6 +1,9 @@
 import { judge } from "../similarity.js"
-import { asRecord, clean, fetchJson, positiveInt } from "./http.js"
+import { asRecord, clean, fetchJson, positiveInt, serviceThrottle } from "./http.js"
 import type { MetadataProvider } from "./types.js"
+
+/** LRCLIB publishes no limit; one request per second is polite (`LRCLIB_INTERVAL_MS`). */
+const throttle = serviceThrottle("lrclib", 1000)
 
 const MAX_LYRICS = 100_000
 
@@ -18,6 +21,7 @@ const lrclib: MetadataProvider = {
 			track_name: query.title, artist_name: query.artist, album_name: album,
 			duration: String(Math.round(query.durationSec)),
 		})
+		await throttle.wait()
 		const response = await fetchJson(`https://lrclib.net/api/get?${params}`, signal, { "User-Agent": "YoutubeBackup/1.0" })
 		if (response.status === "error") return response
 		if (response.status === "notfound") return { status: "no-match" }

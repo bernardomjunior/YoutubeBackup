@@ -62,8 +62,8 @@ export async function readIndex(indexFile: string, musicDir: string): Promise<In
 }
 
 /**
- * Writes the index atomically (temp file, then rename), because `node dist/downloader.js` can run
- * next to the server and the in-process queue does not protect against that.
+ * Writes the index atomically (temp file, then rename), so the download stage, which reads it
+ * while the tag stage writes it, never sees half a file.
  */
 export async function writeIndex(indexFile: string, entries: IndexEntry[]): Promise<void> {
 	const temp = `${indexFile}.${process.pid}.tmp`

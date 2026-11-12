@@ -1,12 +1,12 @@
 {
-  "id": 1049247,
-  "name": "Stay with Me",
-  "trackName": "Stay with Me",
-  "artistName": "Sam Smith",
-  "albumName": "In the Lonely Hour",
-  "duration": 173,
-  "instrumental": false,
-  "hasWordSync": false,
-  "plainLyrics": "placeholder first line\n\nplaceholder second line",
-  "syncedLyrics": "[00:10.91] placeholder first line\n[00:13.66] \n[00:16.20] placeholder second line"
+	"id": 1049247,
+	"name": "Stay with Me",
+	"trackName": "Stay with Me",
+	"artistName": "Sam Smith",
+	"albumName": "In the Lonely Hour",
+	"duration": 173,
+	"instrumental": false,
+	"hasWordSync": false,
+	"plainLyrics": "placeholder first line\n\nplaceholder second line",
+	"syncedLyrics": "[00:10.91] placeholder first line\n[00:13.66] \n[00:16.20] placeholder second line"
 }

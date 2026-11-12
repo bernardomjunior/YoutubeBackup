@@ -21,11 +21,6 @@ try {
 const localYtDlp = path.join(root, "bin", "yt-dlp");
 export const ytDlpPath = fs.existsSync(localYtDlp) ? localYtDlp : "yt-dlp";
 
-// Where each song's data.json, thumbnail, info json and (temporarily) mp3 are kept
-export const metadataDir = path.join(root, "metadata");
-// Which song went to which file in the music folder (kept here, not in the music folder)
-export const indexFile = path.join(root, "musicIndex.json");
-// Always kept in src/ so the list survives rebuilds of dist/
-export const backupFile = path.join(root, "src", "musicBackup.txt");
-
-fs.mkdirSync(metadataDir, { recursive: true });
+// Which song went to which file in the music folder (kept here, not in the music folder).
+// INDEX_FILE moves it, to try the server next to a running one.
+export const indexFile = process.env.INDEX_FILE?.trim() || path.join(root, "musicIndex.json");

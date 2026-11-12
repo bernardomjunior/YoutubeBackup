@@ -147,5 +147,7 @@ $.mp4
 # local yt-dlp binary
 server/bin/
 # live downloads and the library index (the test samples are in server/test/fixtures)
+server/work/
+# the folder used before the stages; migrated to server/work/ at the first start
 server/metadata/
 server/musicIndex.json
