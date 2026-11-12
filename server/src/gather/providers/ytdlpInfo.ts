@@ -7,7 +7,6 @@ import type { MetadataProvider, TrackMetadata } from "./types.js"
  */
 const ytdlpInfo: MetadataProvider = {
 	name: "ytdlpInfo",
-	requiresKey: false,
 	provides: ["album", "year"],
 	isAvailable: () => true,
 	async lookup(query) {

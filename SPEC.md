@@ -4,8 +4,7 @@ YoutubeBackup saves the songs you listen to on YouTube Music as tagged mp3 files
 A Firefox extension reports what is playing to a small server on your computer; the server downloads the
 audio (with yt-dlp today), names and tags it, and moves it to the music folder.
 
-This file describes how the project works today. Everything here is implemented and tested. What is not
-built yet is in [PLAN.md](PLAN.md).
+This file describes how the project works today. Everything here is implemented and tested.
 
 ---
 
@@ -32,13 +31,12 @@ Parts of the repository:
 |---|---|
 | `firefoxExtension/` | the Firefox extension (Manifest v2) |
 | `server/` | the Node/TypeScript server, its scripts and its tests |
-| `Makefile` | `make install`, `uninstall`, `restart`, `test`, `zip-extension` |
+| `Makefile` | `make install`, `uninstall`, `restart`, `token`, `zip-extension`, `logs`, `logs-all`, `test` (section 11) |
 | `README.md` | how to install and use it |
 | `SPEC.md` | this specification (how it works today) |
-| `PLAN.md` | the future features (not built yet) |
 
-Requirements: Node 22, `ffmpeg` and `ffprobe` (yt-dlp is downloaded by `make install`), systemd for the
-background service, Firefox.
+Requirements: Node 22, `ffmpeg` and `ffprobe`, `curl` (to download yt-dlp in `make install`), `zip` (for
+`make zip-extension`), systemd for the background service, Firefox.
 
 Goals of the design:
 1. The file name is the clean title only, never the artist (the artist is added only on a name collision).
@@ -48,7 +46,8 @@ Goals of the design:
 ## 2. Firefox extension (`firefoxExtension/`)
 
 - `manifest.json`: Manifest v2, name `YoutubeDownloader`, gecko id `youtube-downloader@localhost`. The
-  content script runs on `*://music.youtube.com/*`; a background script sends the requests. Permissions:
+  content script runs on `*://music.youtube.com/*`; the background scripts are `token.js`, then
+  `background.js`, which sends the requests. Permissions:
   `localhost:8080`, `127.0.0.1:8080`, `activeTab`, `webNavigation` and `ipinfo.io` (the current scripts do
   not use the last three).
 - `YoutubeDownloader.js` (content script): every second it reads the `v` parameter of the page URL. When
@@ -60,8 +59,10 @@ Goals of the design:
     year confirms that the subtitle is a song.
   It then sends `{ v, thumbnail, title, author, album, year }` to the background script. Errors are
   logged; the loop keeps running.
+- `token.js`: `const EXTENSION_TOKEN = "…"`, written by `make token` and ignored by git (section 3). Without
+  it the extension still loads and sends its requests without a token.
 - `background.js`: turns the message into a `GET http://127.0.0.1:8080/?v=…&thumbnail=…&title=…&author=…&album=…&year=…`
-  request (CORS mode) and returns the response text.
+  request (CORS mode) with the token in an `X-Extension-Token` header, and returns the response text.
 - The extension is zipped with `make zip-extension` (to `~/Downloads/firefoxExtension.zip`) and loaded as a
   temporary add-on (see the README).
 - Known limitation: the player bar is read one second after the URL changes, so the subtitle (author,
@@ -70,11 +71,22 @@ Goals of the design:
 ## 3. Server: the HTTP endpoint (`server/src/http/server.ts`)
 
 - Express, listening on `127.0.0.1` only (not reachable from the network), on `PORT` (default 8080).
-- `GET /` accepts only CORS requests (`Sec-Fetch-Mode: cors`) from `https://music.youtube.com` or
-  `moz-extension://…`; anything else gets `403 forbidden`. `x-powered-by` is disabled.
+- **Who may call it.** `GET /` accepts only CORS requests (`Sec-Fetch-Mode: cors`) whose `Origin` is
+  `https://music.youtube.com` or a Firefox extension (`moz-extension://<uuid>`; with `EXTENSION_ORIGIN` set,
+  only that one). A web page cannot forge these headers, so other sites are refused. `x-powered-by` is
+  disabled.
+- **The token.** Any installed extension passes the origin check, so when `EXTENSION_TOKEN` is set every
+  request must also carry it in an `X-Extension-Token` header (compared in constant time). `make token`
+  creates it in `server/.env` and copies it to the extension's `token.js` (section 11). Without the variable
+  the check is off and a line at startup says so.
+- **The preflight.** Because of the custom header the browser first sends `OPTIONS /`. For an allowed origin
+  it is answered `204` with `Access-Control-Allow-Headers: X-Extension-Token` (cached 10 minutes); otherwise
+  `403`. A preflight carries no token and never records anything.
+- A refused request gets `403 forbidden` and a log line (`rejected request: …` or `rejected preflight: …`).
 - A request without a valid video id (`^[A-Za-z0-9_-]{11}$`; the extension also sends `v=null` on non-video
-  pages) is answered `ignored`. The last id is remembered, so repeated requests for the same song are
-  ignored; a new id is recorded and the answer is `ok`.
+  pages) is answered `ignored`. The last id is remembered, so the same song repeated while it plays is only
+  answered `ok`; a new id is recorded, answered `ok`, and logged as `<id> "<title>" by <author>: requested`
+  (or `already requested` when its request file was still waiting).
 - **Recording a song is all the endpoint does.** It writes `work/requests/<videoId>.json` with `videoId`,
   `title`, `author`, `album`, `year` (each capped at 500 characters) and `thumbnail` (2000) as received. It
   downloads nothing and calls no other part: the download stage finds the file on its next tick.
@@ -443,7 +455,7 @@ A tagging failure is described in section 9.
   `"video"` for a plain music video (intros/outros make the duration unreliable).
 - `baseline`: the parser's album and year, used only by `ytdlpInfo`. `year` itself is an output.
 
-### Providers (phase 1: keyless; each is its own file in `server/src/gather/providers/`)
+### Providers (all keyless; each is its own file in `server/src/gather/providers/`)
 
 | Order | File | Request | Gives |
 |---|---|---|---|
@@ -535,8 +547,6 @@ export type ProviderResult =
 export interface MetadataProvider {
 	/** Stable id used in env config and in track.json, e.g. "musicbrainz". */
 	readonly name: string
-	/** True if it needs an API key/token; such providers are phase 2. */
-	readonly requiresKey: boolean
 	/** Fields it can supply, so the resolver can skip it when they are all filled already. */
 	readonly provides: ReadonlyArray<keyof TrackMetadata>
 	/** False when its key/contact is missing; the resolver then skips it without an error. */
@@ -567,8 +577,9 @@ be wrong, e.g. a recent re-upload of an old song). The extension's `year` is nev
 ### Covers (`gather/coverDownload.ts`, `core/validation.ts`)
 - Only https URLs on allowed hosts are fetched: `*.googleusercontent.com`, `*.ytimg.com`, `*.ggpht.com`
   (Google/YouTube), `coverartarchive.org`, `*.archive.org` (the Cover Art Archive redirects there),
-  `*.mzstatic.com` (iTunes), `*.dzcdn.net` (Deezer). The host is checked again on the final URL after
-  redirects; the response must be an image of at most 10 MB; 15 s timeout.
+  `*.mzstatic.com` (iTunes), `*.dzcdn.net` (Deezer). Redirects are followed by hand: every hop is checked
+  against these hosts **before** it is requested, at most 5 hops. The response must be an image of at most
+  10 MB; 15 s timeout.
 - The Cover Art Archive URL is built without a request, so it can 404: a failed download moves on to the next
   provider's cover, then to the extension's thumbnail, then to the download provider's.
 - Cover downloads are spaced by `COVER_INTERVAL_MS`, whatever the host.
@@ -614,11 +625,14 @@ the music folder is no longer in the index, so it is downloaded again the next t
 
 `server/src/core/paths.ts` loads `server/.env` at startup with `process.loadEnvFile` (a missing file is fine, real
 environment variables win, `.env` is ignored by git). It works with the existing systemd unit, so no
-reinstall is needed. `server/.env.example` lists every variable (all commented out, with their defaults).
+reinstall is needed. `server/.env.example` lists every variable the server reads, set to its default (an empty value means
+the default, which then depends on the machine).
 
 | Variable | Default | Used for |
 |---|---|---|
 | `PORT` | `8080` | server port |
+| `EXTENSION_TOKEN` | (none; `make token` sets it) | secret the extension must send in `X-Extension-Token` (section 3) |
+| `EXTENSION_ORIGIN` | (none) | optional: the only extension origin accepted, `moz-extension://<uuid>` (changes on reinstall) |
 | `MUSIC_DIR` | XDG music folder, then `~/Music` | where finished songs go |
 | `DOWNLOAD_PROVIDERS` | `ytdlp` | download tools, in the order they are tried |
 | `DOWNLOAD_TICK_MS` | `5000` | shortest time between two downloads |
@@ -638,7 +652,6 @@ reinstall is needed. `server/.env.example` lists every variable (all commented o
 | `METADATA_TIMEOUT_MS` | `10000` | per-provider request timeout |
 | `MUSICBRAINZ_CONTACT` | (none) | contact in the MusicBrainz `User-Agent`; required for that provider, never hardcoded |
 | `ITUNES_COUNTRY` | `US` | iTunes store country |
-| `LASTFM_API_KEY`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DISCOGS_TOKEN`, `ACOUSTID_API_KEY` | (none) | reserved for the future providers (nothing reads them yet) |
 | `WORK_DIR`, `INDEX_FILE` | `server/work`, `server/musicIndex.json` | move the work folders and the index, to try a second server next to the running one (with its own `PORT` and `MUSIC_DIR`) |
 
 The numbers are read once at start (`core/config.ts`). A value that is not a whole number, or is too small (a tick
@@ -647,16 +660,18 @@ below 100 ms, fewer than 1 attempt), is logged and replaced by the default. Chan
 
 ## 11. Installation and operation
 
-- `make install` (`server/scripts/install.sh`): warns if `ffmpeg` is missing, downloads the latest yt-dlp to
+- `make install` (`server/scripts/install.sh`): first runs `make token` and `make zip-extension` (below), then
+  warns if `ffmpeg` is missing, downloads the latest yt-dlp to
   `server/bin/`, runs `npm install` and `npm run build`, writes the systemd **user** unit
   `~/.config/systemd/user/youtube-backup.service` (working directory `server/`, `node dist/main.js`,
   `Restart=always`, `RestartSec=5`), enables and starts it, and enables lingering so it runs at boot.
-- `make restart` (`restart.sh`): rebuilds and restarts the service, then reports whether it is active (and
-  where the logs are if not).
+- `make restart` (`restart.sh`): makes sure the token exists and rezips the extension (below), rebuilds and
+  restarts the service, then reports whether it is active (and where the logs are if not).
 - `make uninstall` (`uninstall.sh`): stops and removes the service and `server/bin/`. Music, the work folders
   and project files are kept; lingering is left enabled.
 - `make token` (`token.sh`): creates the extension token in `server/.env` and `firefoxExtension/token.js`
-  (both ignored by git), or reuses the existing one. `make zip-extension`: runs `make token`, then zips the
+  (both ignored by git), or reuses the existing one; `token.sh --new` replaces it (the extension must then be
+  reloaded). `make zip-extension`: runs `make token`, then zips the
   extension to `~/Downloads`. `make install` and `make restart` run both first, so the zip always matches
   the server's token.
 - `make test`: builds the server and runs its tests. `make help` lists them.
@@ -674,7 +689,7 @@ built alone into `dist/` by `tsconfig.build.json`. No test uses the network.
 | File (in `server/test/`) | Covers |
 |---|---|
 | `core/validation.test.ts` | the cover host allowlist and video ids |
-| `http/server.test.ts` | a request becomes one file and nothing else, refused origins, the extension origin and token, ignored ids, capped values, an existing request is never replaced |
+| `http/server.test.ts` | a request becomes one file and nothing else, refused origins, the extension origin and token, the preflight, the log description, ignored ids, capped values, an existing request is never replaced |
 | `pipeline/stageRunner.test.ts` | one song per tick, oldest first, the growing wait, **parking at the attempt limit**, a new runner (a restart) trying again, `giveUp`, a throwing stage, the spacing of the ticks |
 | `pipeline/migrate.test.ts` | the old `metadata/` folders and retry list move into the work folders, once |
 | `download/downloadStage.test.ts` | with fake providers: delivery and the request removed last, a failure keeps the request, unusable files rejected, the next provider tried, `giveUp` only when all say gone, duplicates dropped |
@@ -692,8 +707,8 @@ built alone into `dist/` by `tsconfig.build.json`. No test uses the network.
 Test data: `server/test/fixtures/` (the 35 saved songs, read-only, in the file names used before the stages:
 `data.json` is today's `request.json` and `*.info.json` has the fields of `source.json`) and
 `server/test/responses/` (real service responses; the LRCLIB lyrics were replaced by placeholder text and the
-Deezer track response was trimmed). `server/test/support.ts` has the helpers and the paths of both folders. The stage tests run in temp folders and
-never touch `server/work/`.
+Deezer track response was trimmed). `server/test/support.ts` has the helpers and the paths of both
+folders. The stage tests run in temp folders and never touch `server/work/`.
 
 ## 13. Design decisions and known limitations
 
@@ -706,7 +721,8 @@ Decisions:
 - Retries are counted in memory and stop at a limit; only a restart starts them again. Nothing outside is
   asked faster than its configured interval.
 - The music folder is not migrated, retagged or re-resolved later; a rename only happens on a collision.
-- Providers: keyless first (phase 1); keyed ones only after (see PLAN.md).
+- Providers: only keyless services, so nothing needs an account. A provider that needs a key would be one
+  more file in `gather/providers/` plus one entry in its `index.ts`, unavailable while its key is unset.
 - Collisions: artist added only when needed, to both files; the same artist gets a hint (version marker, then
   album, then year) on both files, and a counter only if no hint differs; names compared in lowercase, ids
   exactly; the title part capped at 100 characters with `..` (suffixes not counted, 250-byte cap on the whole).
@@ -718,6 +734,8 @@ Decisions:
 - Plain lyrics in the `USLT` tag, timed lyrics in a `.lrc` with the same base name as the mp3.
 - A failure in any stage leaves the song in that stage's folder with `<id>.error.txt` (section 9).
 - Covers: provider covers first, Google/YouTube only as a fallback.
+- The endpoint trusts an origin check plus a shared token, not the extension's id: Firefox gives each
+  install a random `moz-extension://` UUID, so the token is what survives a reinstall.
 - The index lives in the server folder, not in the music folder.
 
 Known limitations:

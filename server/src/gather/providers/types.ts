@@ -35,8 +35,6 @@ export type ProviderResult =
 export interface MetadataProvider {
 	/** Stable id used in env config and in track.json, e.g. "musicbrainz". */
 	readonly name: string
-	/** True if it needs an API key/token; such providers are phase 2. */
-	readonly requiresKey: boolean
 	/** Fields it can supply, so the resolver can skip it when they are all filled already. */
 	readonly provides: ReadonlyArray<keyof TrackMetadata>
 	/** False when its key/contact is missing; the resolver then skips it without an error. */

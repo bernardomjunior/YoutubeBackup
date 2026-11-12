@@ -50,7 +50,6 @@ async function search(term: string, query: TrackQuery, signal: AbortSignal): Pro
 
 const itunes: MetadataProvider = {
 	name: "itunes",
-	requiresKey: false,
 	provides: ["album", "year", "trackNumber", "trackTotal", "discNumber", "genres", "coverUrl", "ids"],
 	isAvailable: () => true,
 	async lookup(query, signal) {

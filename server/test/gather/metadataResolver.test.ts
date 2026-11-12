@@ -11,7 +11,7 @@ interface FakeOptions { available?: boolean; confidence?: number; result?: Provi
 function fake(name: string, provides: (keyof TrackMetadata)[], metadata: Partial<TrackMetadata>, options: FakeOptions = {}) {
 	const calls: TrackQuery[] = []
 	const provider: MetadataProvider = {
-		name, requiresKey: false, provides, isAvailable: () => options.available ?? true,
+		name, provides, isAvailable: () => options.available ?? true,
 		async lookup(q, signal) {
 			calls.push(q)
 			const custom = await options.onCall?.(q, signal)

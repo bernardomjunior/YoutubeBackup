@@ -60,7 +60,7 @@ const readJsonFile = (...parts: string[]) => JSON.parse(fs.readFileSync(path.joi
 
 /** A provider that returns fixed metadata, so no network is used. */
 const fake = (metadata: Partial<TrackMetadata>, name = "fake"): MetadataProvider => ({
-	name, requiresKey: false, provides: Object.keys(metadata) as (keyof TrackMetadata)[],
+	name, provides: Object.keys(metadata) as (keyof TrackMetadata)[],
 	isAvailable: () => true, lookup: async () => ({ status: "match", confidence: 1, metadata }),
 })
 
@@ -185,7 +185,7 @@ test("provider metadata, lyrics (USLT) and the .lrc file are written", { skip },
 test("no .lrc is written without timed lyrics, and a throwing provider does not fail the song", { skip }, async () => {
 	const s = setup()
 	const broken: MetadataProvider = {
-		name: "broken", requiresKey: false, provides: ["album"], isAvailable: () => true,
+		name: "broken", provides: ["album"], isAvailable: () => true,
 		lookup: async () => { throw new Error("boom") },
 	}
 	assert.deepEqual(await gather(s, [broken, fake({ lyrics: "only plain" })]), { status: "done" })

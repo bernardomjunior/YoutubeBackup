@@ -60,7 +60,6 @@ async function search(term: string, query: TrackQuery, signal: AbortSignal): Pro
 
 const deezer: MetadataProvider = {
 	name: "deezer",
-	requiresKey: false,
 	provides: ["album", "year", "trackNumber", "discNumber", "isrc", "coverUrl", "ids"],
 	isAvailable: () => true,
 	async lookup(query, signal) {

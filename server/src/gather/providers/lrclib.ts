@@ -9,7 +9,6 @@ const MAX_LYRICS = 100_000
 
 const lrclib: MetadataProvider = {
 	name: "lrclib",
-	requiresKey: false,
 	provides: ["lyrics", "syncedLyrics"],
 	isAvailable: () => true,
 	async lookup(query, signal) {

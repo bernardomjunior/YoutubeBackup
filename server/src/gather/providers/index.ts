@@ -5,7 +5,7 @@ import musicbrainz from "./musicbrainz.js"
 import ytdlpInfo from "./ytdlpInfo.js"
 import type { MetadataProvider } from "./types.js"
 
-/** The only place that knows which providers exist. Phase 2 providers (with a key) are added here later. */
+/** The only place that knows which providers exist. A new provider is one file plus one entry here. */
 const all: MetadataProvider[] = [musicbrainz, itunes, deezer, lrclib, ytdlpInfo]
 
 const DEFAULT_ORDER = "musicbrainz,itunes,deezer,lrclib,ytdlpInfo"

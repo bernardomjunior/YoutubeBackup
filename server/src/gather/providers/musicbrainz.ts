@@ -124,7 +124,6 @@ async function search(title: string, query: TrackQuery, signal: AbortSignal): Pr
 
 const musicbrainz: MetadataProvider = {
 	name: "musicbrainz",
-	requiresKey: false,
 	provides: ["album", "albumArtist", "year", "trackNumber", "trackTotal", "discNumber", "genres", "isrc", "coverUrl", "ids"],
 	// The contact goes in the User-Agent; without it the provider is unavailable
 	isAvailable: () => !!process.env.MUSICBRAINZ_CONTACT?.trim(),
