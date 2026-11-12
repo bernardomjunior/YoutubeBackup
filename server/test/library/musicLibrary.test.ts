@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import fs from "fs"
 import os from "os"
 import path from "path"
-import { moveSong } from "./musicLibrary.js"
+import { moveSong } from "../../src/library/musicLibrary.js"
 
 /** A fresh music folder, index path and metadata root. */
 function setup() {

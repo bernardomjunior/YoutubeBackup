@@ -5,7 +5,7 @@ refer to it. Nothing here is implemented.
 
 ## F1. Providers that need a key (phase 2)
 Same contract as the phase 1 providers (`requiresKey: true`, SPEC section 8), not registered by default and
-skipped silently when their variable is missing. They are registered in `metadataProviders/index.ts` and
+skipped silently when their variable is missing. They are registered in `gather/providers/index.ts` and
 selected with `METADATA_PROVIDERS`. Start only after you agree to create the accounts/keys:
 
 | File | Service | Variable(s) | Would give |

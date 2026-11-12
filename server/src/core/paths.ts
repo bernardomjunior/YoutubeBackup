@@ -2,10 +2,21 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 
-// Folder of this file (src/ when run with ts tooling, dist/ when compiled)
-const here = path.dirname(fileURLToPath(import.meta.url));
-// Server root, one level above src/ or dist/
-export const root = path.resolve(here, "..");
+/**
+ * The server root: the nearest folder above this file that holds package.json. This file sits at
+ * a different depth in src/, dist/ (the server build) and dist-test/ (the test build).
+ */
+function findRoot(): string {
+	let dir = path.dirname(fileURLToPath(import.meta.url))
+	while (!fs.existsSync(path.join(dir, "package.json"))) {
+		const parent = path.dirname(dir)
+		if (parent === dir) throw new Error("server root not found: no package.json above " + import.meta.url)
+		dir = parent
+	}
+	return dir
+}
+
+export const root = findRoot();
 
 // Load server/.env (see .env.example). Real environment variables win over the file, and a
 // missing file is fine. This module is imported before anything reads the variables.

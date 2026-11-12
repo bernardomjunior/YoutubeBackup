@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import fs from "fs"
 import os from "os"
 import path from "path"
-import { createStageRunner, type Stage, type StageOutcome } from "./stageRunner.js"
+import { createStageRunner, type Stage, type StageOutcome } from "../../src/pipeline/stageRunner.js"
 
 const A = "aaaaaaaaaaa"
 const B = "bbbbbbbbbbb"

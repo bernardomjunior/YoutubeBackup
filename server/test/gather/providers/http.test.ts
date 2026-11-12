@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createThrottle, serviceThrottle } from "./http.js"
+import { createThrottle, serviceThrottle } from "../../../src/gather/providers/http.js"
 
 test("a throttle spaces the calls by its interval", async () => {
 	const throttle = createThrottle(80)

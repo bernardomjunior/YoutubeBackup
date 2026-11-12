@@ -1,10 +1,10 @@
 import path from "path";
 import fsp from "fs/promises";
-import { toSourceInfo } from "./downloadProviders/ytdlp.js"
-import { readJson } from "./jsonFile.js"
-import { AUDIO_FILE, REQUEST_FILE, SOURCE_FILE, SOURCE_THUMBNAIL_FILE } from "./pipeline/jobFiles.js"
-import type { WorkDirs } from "./pipeline/workDirs.js"
-import { isValidVideoId } from "./validation.js"
+import { toSourceInfo } from "../download/providers/ytdlp.js"
+import { readJson } from "../core/jsonFile.js"
+import { AUDIO_FILE, REQUEST_FILE, SOURCE_FILE, SOURCE_THUMBNAIL_FILE } from "./jobFiles.js"
+import type { WorkDirs } from "./workDirs.js"
+import { isValidVideoId } from "../core/validation.js"
 
 const exists = (file: string): Promise<boolean> => fsp.access(file).then(() => true, () => false)
 

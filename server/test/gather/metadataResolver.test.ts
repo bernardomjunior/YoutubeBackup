@@ -1,8 +1,8 @@
 import { test, describe } from "node:test"
 import assert from "node:assert/strict"
-import { resolveMetadata } from "./metadataResolver.js"
-import { getProviders } from "./metadataProviders/index.js"
-import type { MetadataProvider, ProviderResult, TrackMetadata, TrackQuery } from "./metadataProviders/types.js"
+import { resolveMetadata } from "../../src/gather/metadataResolver.js"
+import { getProviders } from "../../src/gather/providers/index.js"
+import type { MetadataProvider, ProviderResult, TrackMetadata, TrackQuery } from "../../src/gather/providers/types.js"
 
 const query: TrackQuery = { videoId: "pB-5XG-DbAA", title: "Stay With Me", artist: "Sam Smith", durationSec: 172, kind: "video" }
 

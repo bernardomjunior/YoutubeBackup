@@ -1,15 +1,15 @@
 import path from "path";
 import fsp from "fs/promises";
-import type { StageSettings } from "../config.js"
-import type { MetadataProvider, TrackQuery } from "../metadataProviders/types.js"
+import type { StageSettings } from "../core/config.js"
+import type { MetadataProvider, TrackQuery } from "./providers/types.js"
 import {
 	AUDIO_FILE, COVER_FILE, LRC_FILE, REQUEST_FILE, SOURCE_FILE, SOURCE_THUMBNAIL_FILE, TRACK_FILE, type TrackFile,
 } from "../pipeline/jobFiles.js"
 import type { Stage, StageOutcome } from "../pipeline/stageRunner.js"
 import type { WorkDirs } from "../pipeline/workDirs.js"
-import { readJson } from "../jsonFile.js"
-import { resolveMetadata } from "../metadataResolver.js"
-import { parseTrack } from "../trackInfo.js"
+import { readJson } from "../core/jsonFile.js"
+import { resolveMetadata } from "./metadataResolver.js"
+import { parseTrack } from "./trackInfo.js"
 
 export interface GatherStageOptions extends StageSettings {
 	dirs: WorkDirs

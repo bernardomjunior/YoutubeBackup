@@ -1,7 +1,7 @@
 import { test, describe } from "node:test"
 import assert from "node:assert/strict"
-import { fitName, planMove, type NewSong } from "./naming.js"
-import type { IndexEntry } from "./musicIndex.js"
+import { fitName, planMove, type NewSong } from "../../src/library/naming.js"
+import type { IndexEntry } from "../../src/library/musicIndex.js"
 
 let counter = 0
 /** An index entry; each call gets its own 11-character video id unless one is given. */

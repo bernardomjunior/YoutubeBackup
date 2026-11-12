@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { isAllowedThumbnail, isValidVideoId } from "./validation.js"
+import { isAllowedThumbnail, isValidVideoId } from "../../src/core/validation.js"
 
 test("isAllowedThumbnail accepts the Google/YouTube hosts and the provider cover hosts (https only)", () => {
 	for (const url of [

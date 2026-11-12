@@ -2,11 +2,8 @@ import { test, describe } from "node:test"
 import assert from "node:assert/strict"
 import fs from "fs"
 import path from "path"
-import { fileURLToPath } from "url"
-import { cleanChannel, cleanTitle, parseTrack, splitArtists, stripStats } from "./trackInfo.js"
-
-// dist/ (compiled) or src/ -> server root -> test/fixtures (static, read-only mock data)
-const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "test", "fixtures")
+import { cleanChannel, cleanTitle, parseTrack, splitArtists, stripStats } from "../../src/gather/trackInfo.js"
+import { fixturesDir as fixtures } from "../support.js"
 
 function readJson(file: string): Record<string, unknown> {
 	try {

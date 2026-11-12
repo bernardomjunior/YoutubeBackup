@@ -1,13 +1,13 @@
 import path from "path";
 import fsp from "fs/promises";
-import type { StageSettings } from "../config.js"
+import type { StageSettings } from "../core/config.js"
 import { AUDIO_FILE, TAGGED_FILE, TRACK_FILE, toTrackFile } from "../pipeline/jobFiles.js"
 import type { Stage, StageOutcome } from "../pipeline/stageRunner.js"
 import type { WorkDirs } from "../pipeline/workDirs.js"
-import { writeTaggedCopy } from "../audioTagger.js"
-import { readJson } from "../jsonFile.js"
-import { readIndex } from "../musicIndex.js"
-import { moveSong } from "../musicLibrary.js"
+import { writeTaggedCopy } from "./audioTagger.js"
+import { readJson } from "../core/jsonFile.js"
+import { readIndex } from "../library/musicIndex.js"
+import { moveSong } from "../library/musicLibrary.js"
 
 export interface TagStageOptions extends StageSettings {
 	dirs: WorkDirs

@@ -101,6 +101,22 @@ The stages do not import each other. What they have in common is the file names 
 `track.json`, both in `pipeline/jobFiles.ts`. `main.ts` is the only file that knows all of them: it creates
 the folders, starts the HTTP endpoint and starts one runner per stage.
 
+### Source layout (`server/src/`)
+Files are grouped by what they do; each stage has its own folder with everything only it uses.
+
+| Folder | Holds |
+|---|---|
+| `main.ts` | the composition (the only file that imports every part) |
+| `core/` | `config.ts` (numbers from the environment), `paths.ts` (server root, `.env`, yt-dlp, index file), `jsonFile.ts`, `validation.ts` (video ids, cover hosts) |
+| `http/` | `server.ts`, the endpoint (section 3) |
+| `pipeline/` | what the stages share: `jobFiles.ts`, `stageRunner.ts`, `workDirs.ts`, and `migrate.ts` (old data) |
+| `download/` | stage 1: `downloadStage.ts` and `providers/` (`types.ts`, `index.ts`, `ytdlp.ts`) |
+| `gather/` | stage 2: `gatherStage.ts`, `trackInfo.ts` (parsing), `similarity.ts`, `metadataResolver.ts`, `coverDownload.ts`, and `providers/` (one file per metadata service, plus `http.ts`) |
+| `tag/` | stage 3: `tagStage.ts` and `audioTagger.ts` (ffmpeg/ffprobe) |
+| `library/` | the music folder: `naming.ts`, `musicLibrary.ts`, `musicIndex.ts` |
+
+The tests live in `server/test/` in the same folders (section 12).
+
 ### The stage runner (`pipeline/stageRunner.ts`)
 The only code the stages share. Every `tickMs` it lists the stage's input folder and handles **one song at
 most**, the oldest one that is allowed to run. The next tick starts `tickMs` after the previous one finished,
@@ -113,7 +129,7 @@ the next attempt, while other songs keep going. After `maxAttempts` failures (or
 **restarting the server is what lets a parked song be tried again**. The last error is written next to the
 song as `<id>.error.txt` (time, stage, attempt, reason) and removed when the song succeeds.
 
-### Stage 1: download (`stages/download.ts`), `requests/` → `downloaded/`
+### Stage 1: download (`download/downloadStage.ts`), `requests/` → `downloaded/`
 1. **Duplicate check:** a song already in `musicIndex.json` (with its file still in the music folder), or
    already in `downloaded/` or `gathered/`, is dropped: the request is deleted, nothing is downloaded.
 2. Asks the **download providers** (below) in order, each in a fresh `downloading/<id>/` folder.
@@ -124,7 +140,7 @@ song as `<id>.error.txt` (time, stage, attempt, reason) and removed when the son
 5. If no provider delivered, the request stays: `retry`, or `giveUp` when every provider said the video is
    gone for good. One download may take `DOWNLOAD_TIMEOUT_MS` at most.
 
-### Download providers (`downloadProviders/`)
+### Download providers (`download/providers/`)
 The stage knows no download tool, only this contract (`types.ts`):
 
 ```ts
@@ -158,13 +174,13 @@ picked out of `<id>.info.json` (the full info json stays in the folder). yt-dlp'
 stage decides when to try again. Its `ERROR:` lines are the failure reason; a private or removed video is
 `unavailable`.
 
-### Stage 2: gather (`stages/gather.ts`), `downloaded/` → `gathered/`
+### Stage 2: gather (`gather/gatherStage.ts`), `downloaded/` → `gathered/`
 It only reads what stage 1 left and collects everything that can be known about the song (section 8): it
 parses the track, asks the metadata providers, downloads the cover, writes `lyrics.lrc` and, **last**,
 `track.json`. It never changes the audio and never runs ffmpeg. A failing provider, cover or lyrics file does
 not fail the song.
 
-### Stage 3: tag (`stages/tag.ts`), `gathered/` → the music folder and `done/`
+### Stage 3: tag (`tag/tagStage.ts`), `gathered/` → the music folder and `done/`
 It writes the values of `track.json` into the audio with ffmpeg (`audio.mp3` becomes `tagged.mp3`), moves
 the result to the music folder under its final name (section 6) and renames the folder to `done/<id>/`. It
 asks no outside server. Each step can be repeated, so a song interrupted half way continues where it stopped.
@@ -173,17 +189,17 @@ asks no outside server. Each step can be repeated, so a song interrupted half wa
 - **Per stage:** one song per tick. `DOWNLOAD_TICK_MS` is the shortest time between two downloads, and
   `GATHER_TICK_MS` between two songs' metadata lookups.
 - **Per service:** inside a song, every request to an outside server first waits on that service's throttle
-  (`serviceThrottle` in `metadataProviders/http.ts`): `MUSICBRAINZ_INTERVAL_MS`, `ITUNES_INTERVAL_MS`,
+  (`serviceThrottle` in `gather/providers/http.ts`): `MUSICBRAINZ_INTERVAL_MS`, `ITUNES_INTERVAL_MS`,
   `DEEZER_INTERVAL_MS`, `LRCLIB_INTERVAL_MS`, and `COVER_INTERVAL_MS` for cover downloads.
 - **No hidden retries:** a failed request is not repeated inside a song. It is one failed attempt of the
   stage (download) or a skipped provider (gather), and the limits above apply to the next attempt.
 
-### Data from before the stages (`migrate.ts`)
+### Data from before the stages (`pipeline/migrate.ts`)
 At start, once: each old `metadata/<id>/` folder moves to `done/<id>/` (or, if it still holds an untagged
 mp3, to `downloaded/<id>/` in the new shape), and each id in the old retry list `src/musicBackup.txt` becomes
 a request; the list is then removed. Nothing is overwritten, and it is skipped when `WORK_DIR` is set.
 
-## 5. Parsing (`trackInfo.ts`)
+## 5. Parsing (`gather/trackInfo.ts`)
 
 `parseTrack(data, info)` is pure (no I/O) and the single source of every cleaning rule. It is the **only
 source of the title and the artists**, because they decide the file name and the collisions; providers
@@ -288,7 +304,7 @@ The 35 song folders (each with the extension's `data.json` and yt-dlp's `*.info.
 (For plain videos the year in this table is the upload year, the last resort; a provider match replaces
 it in the final tag. An empty year means the parser has none.)
 
-## 6. File names and the music library (`naming.ts`, `musicLibrary.ts`, `musicIndex.ts`)
+## 6. File names and the music library (`library/`: `naming.ts`, `musicLibrary.ts`, `musicIndex.ts`)
 
 "Music name" means both the file name and the title tag. The title tag is the clean title from the parser.
 The file name is that title, sanitized and shortened. Adding an artist to a file name only happens on a
@@ -377,7 +393,7 @@ file name, only in the file's metadata.
 
 - Two tags: a custom text frame `TXXX:YOUTUBE_ID=<videoId>` (ffmpeg `-metadata YOUTUBE_ID=<videoId>`) and the
   `comment` tag with the full URL.
-- `getVideoId(file)` (in `audioTagger.ts`) runs `ffprobe -v error -show_entries format_tags -of json` and
+- `getVideoId(file)` (in `tag/audioTagger.ts`) runs `ffprobe -v error -show_entries format_tags -of json` and
   takes `YOUTUBE_ID`, then the `v=` of `comment`, validated as a video id. ffprobe really exposes the custom
   frame as `YOUTUBE_ID` (checked by a test).
 - If the custom tag is missing, the comment URL still carries the id; `work/done/<id>/` keeps
@@ -389,7 +405,7 @@ This work is split between two stages (section 4): **gather** decides every valu
 `track.json`; **tag** writes those values into the file. The tag stage looks nothing up, and the gather stage
 never touches the audio.
 
-### Gathering (`stages/gather.ts`)
+### Gathering (`gather/gatherStage.ts`)
 1. Parses the track (section 5) and builds the query for the providers (below).
 2. Runs the resolver; the parser's own values are the fallback when no provider matched or none is enabled.
 3. Picks the cover: the first one that downloads, trying the provider covers in chain order and then the
@@ -397,7 +413,7 @@ never touches the audio.
    `source-thumbnail.jpg`.
 4. Writes the timed lyrics to `lyrics.lrc` (below) and, **last**, `track.json`.
 
-### Tagging (`stages/tag.ts`, `audioTagger.ts`)
+### Tagging (`tag/tagStage.ts`, `tag/audioTagger.ts`)
 `writeTaggedCopy(input, output, track, cover?)` tags with ffmpeg (the audio is copied untouched, ID3v2.3):
 1. Writes the tags: `title`, `artist` (all artists joined with `, `), `album`, `album_artist` (the
    provider's, else the first artist), `date` (year), `track` (`n/total`), `disc`, `genre`, `isrc`, `lyrics`
@@ -427,7 +443,7 @@ A tagging failure is described in section 9.
   `"video"` for a plain music video (intros/outros make the duration unreliable).
 - `baseline`: the parser's album and year, used only by `ytdlpInfo`. `year` itself is an output.
 
-### Providers (phase 1: keyless; each is its own file in `server/src/metadataProviders/`)
+### Providers (phase 1: keyless; each is its own file in `server/src/gather/providers/`)
 
 | Order | File | Request | Gives |
 |---|---|---|---|
@@ -454,7 +470,7 @@ Provider details learned from real responses:
 - Every service-specific shape stays inside its provider; responses are untrusted: strings are trimmed and
   capped (500 characters; lyrics 100,000) before they reach ffmpeg.
 
-### How a candidate is judged (`similarity.ts`, shared by the providers)
+### How a candidate is judged (`gather/similarity.ts`, shared by the providers)
 1. Normalize both strings: Unicode NFD without accents, lowercase, `&` to `and`, `feat./ft.` parts (also a
    bracketed group) removed, punctuation removed, spaces collapsed.
 2. **String score** = the higher of Jaro-Winkler similarity and a token-set ratio (shared words divided by the
@@ -476,7 +492,7 @@ Provider details learned from real responses:
    when the title score is at least 0.85, the artist score at least 0.7, and the confidence at least
    `METADATA_MIN_CONFIDENCE` (default 0.85). Below that: `no-match`. A wrong match is worse than none.
 
-### The contract (`metadataProviders/types.ts`) and the resolver
+### The contract (`gather/providers/types.ts`) and the resolver
 Every provider default-exports an object implementing one interface, so adding, swapping or removing a
 provider never touches the resolver or the tagger. `index.ts` is the only place that knows which providers
 exist; `METADATA_PROVIDERS` (comma separated, in chain order) selects them without code changes.
@@ -532,7 +548,7 @@ export interface MetadataProvider {
 
 `TrackMetadata` has no `title` or `artists`: the parser stays their only source.
 
-**How the resolver (`metadataResolver.ts`) runs the chain:** it walks the providers in order. A provider is
+**How the resolver (`gather/metadataResolver.ts`) runs the chain:** it walks the providers in order. A provider is
 called only if it is available and at least one field in its `provides` is still missing from the wanted
 fields (`album`, `albumArtist`, `year`, `trackNumber`, `trackTotal`, `discNumber`, `genres`, `isrc`,
 `lyrics`, `syncedLyrics`, `coverUrl`). Each call gets `AbortSignal.timeout(METADATA_TIMEOUT_MS)` (default
@@ -548,7 +564,7 @@ release date is preferred: the original release, not a later compilation). If no
 `release_year` (Topic releases), and as the **last resort** the year of the video's upload date (which can
 be wrong, e.g. a recent re-upload of an old song). The extension's `year` is never used.
 
-### Covers (`coverDownload.ts`, `validation.ts`)
+### Covers (`gather/coverDownload.ts`, `core/validation.ts`)
 - Only https URLs on allowed hosts are fetched: `*.googleusercontent.com`, `*.ytimg.com`, `*.ggpht.com`
   (Google/YouTube), `coverartarchive.org`, `*.archive.org` (the Cover Art Archive redirects there),
   `*.mzstatic.com` (iTunes), `*.dzcdn.net` (Deezer). The host is checked again on the final URL after
@@ -596,7 +612,7 @@ the music folder is no longer in the index, so it is downloaded again the next t
 
 ## 10. Configuration
 
-`server/src/paths.ts` loads `server/.env` at startup with `process.loadEnvFile` (a missing file is fine, real
+`server/src/core/paths.ts` loads `server/.env` at startup with `process.loadEnvFile` (a missing file is fine, real
 environment variables win, `.env` is ignored by git). It works with the existing systemd unit, so no
 reinstall is needed. `server/.env.example` lists every variable (all commented out, with their defaults).
 
@@ -625,7 +641,7 @@ reinstall is needed. `server/.env.example` lists every variable (all commented o
 | `LASTFM_API_KEY`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DISCOGS_TOKEN`, `ACOUSTID_API_KEY` | (none) | reserved for the future providers (nothing reads them yet) |
 | `WORK_DIR`, `INDEX_FILE` | `server/work`, `server/musicIndex.json` | move the work folders and the index, to try a second server next to the running one (with its own `PORT` and `MUSIC_DIR`) |
 
-The numbers are read once at start (`config.ts`). A value that is not a whole number, or is too small (a tick
+The numbers are read once at start (`core/config.ts`). A value that is not a whole number, or is too small (a tick
 below 100 ms, fewer than 1 attempt), is logged and replaced by the default. Changing a variable needs
 `make restart`.
 
@@ -639,37 +655,44 @@ below 100 ms, fewer than 1 attempt), is logged and replaced by the default. Chan
   where the logs are if not).
 - `make uninstall` (`uninstall.sh`): stops and removes the service and `server/bin/`. Music, the work folders
   and project files are kept; lingering is left enabled.
-- `make test`: builds the server and runs its tests. `make zip-extension`: zips the extension to
-  `~/Downloads`. `make help` lists them.
-- Logs: `journalctl --user -u youtube-backup`.
+- `make token` (`token.sh`): creates the extension token in `server/.env` and `firefoxExtension/token.js`
+  (both ignored by git), or reuses the existing one. `make zip-extension`: runs `make token`, then zips the
+  extension to `~/Downloads`. `make install` and `make restart` run both first, so the zip always matches
+  the server's token.
+- `make test`: builds the server and runs its tests. `make help` lists them.
+- Logs: `make logs` (`logs.sh`) follows the new lines from now on; `make logs-all` (`logs.sh --all`) shows
+  the whole log. Both are `journalctl --user -u youtube-backup`.
 - The README explains all of this for users.
 
 ## 12. Tests (`make test`)
 
-Runner: Node's built-in `node:test` (no extra dependency); `server/package.json` `test` is
-`tsc && node --test "dist/**/*.test.js"`. No test uses the network.
+Runner: Node's built-in `node:test` (no extra dependency). The tests live in `server/test/`, in the same
+folders as the code they test in `server/src/`. `server/tsconfig.json` compiles both into `dist-test/` and
+`server/package.json` `test` is `tsc && node --test "dist-test/test/**/*.test.js"`; the server itself is
+built alone into `dist/` by `tsconfig.build.json`. No test uses the network.
 
-| File | Covers |
+| File (in `server/test/`) | Covers |
 |---|---|
-| `trackInfo.test.ts` | unit tests of the parser helpers; the sample table above; invariants over every fixture; the stale-subtitle cases |
-| `naming.test.ts` | `fitName` and every `planMove` rule |
-| `musicLibrary.test.ts` | `moveSong` on temp folders: move, collisions with the `.lrc`, duplicates, unfinished folders, stray `.lrc`, hand-placed files, deleted files in the index |
+| `core/validation.test.ts` | the cover host allowlist and video ids |
+| `http/server.test.ts` | a request becomes one file and nothing else, refused origins, the extension origin and token, ignored ids, capped values, an existing request is never replaced |
 | `pipeline/stageRunner.test.ts` | one song per tick, oldest first, the growing wait, **parking at the attempt limit**, a new runner (a restart) trying again, `giveUp`, a throwing stage, the spacing of the ticks |
-| `http/server.test.ts` | a request becomes one file and nothing else, refused origins, ignored ids, capped values, an existing request is never replaced |
-| `stages/download.test.ts` | with fake providers: delivery and the request removed last, a failure keeps the request, unusable files rejected, the next provider tried, `giveUp` only when all say gone, duplicates dropped |
-| `stages/gatherTag.test.ts` | the two stages on a generated 1-second mp3, with the **ffprobe check** (`YOUTUBE_ID`, `comment`, title, artist, album, date, track, disc, genre, `USLT` lyrics, cover stream), the cover order, the `.lrc`, `track.json`, corrupted files, an interrupted run. Skipped with a message when `ffmpeg`/`ffprobe` are missing |
-| `downloadProviders/ytdlp.test.ts` | the neutral fields picked from an info json, the failure reason, `DOWNLOAD_PROVIDERS` |
-| `metadataProviders/http.test.ts` | a throttle spaces its calls; the interval comes from `<SERVICE>_INTERVAL_MS` |
-| `migrate.test.ts` | the old `metadata/` folders and retry list move into the work folders, once |
-| `similarity.test.ts` | matches and rejections (remix vs original, `P!nk`/`Pink`, reordered words, release vs video durations) |
-| `metadataProviders/providers.test.ts` | each provider alone, against responses recorded from the real services |
-| `metadataResolver.test.ts` | the chain order, gaps, skips, errors, thresholds, timeouts and budget, the registry |
-| `validation.test.ts` | the cover host allowlist and video ids |
+| `pipeline/migrate.test.ts` | the old `metadata/` folders and retry list move into the work folders, once |
+| `download/downloadStage.test.ts` | with fake providers: delivery and the request removed last, a failure keeps the request, unusable files rejected, the next provider tried, `giveUp` only when all say gone, duplicates dropped |
+| `download/providers/ytdlp.test.ts` | the neutral fields picked from an info json, the failure reason, `DOWNLOAD_PROVIDERS` |
+| `gather/trackInfo.test.ts` | unit tests of the parser helpers; the sample table above; invariants over every fixture; the stale-subtitle cases |
+| `gather/similarity.test.ts` | matches and rejections (remix vs original, `P!nk`/`Pink`, reordered words, release vs video durations) |
+| `gather/metadataResolver.test.ts` | the chain order, gaps, skips, errors, thresholds, timeouts and budget, the registry |
+| `gather/coverDownload.test.ts` | redirects: followed to allowed hosts, never requested to other hosts, a loop gives up |
+| `gather/providers/http.test.ts` | a throttle spaces its calls; the interval comes from `<SERVICE>_INTERVAL_MS` |
+| `gather/providers/providers.test.ts` | each provider alone, against responses recorded from the real services |
+| `tag/gatherTag.test.ts` | the gather and tag stages on a generated 1-second mp3, with the **ffprobe check** (`YOUTUBE_ID`, `comment`, title, artist, album, date, track, disc, genre, `USLT` lyrics, cover stream), the cover order, the `.lrc`, `track.json`, corrupted files, an interrupted run. Skipped with a message when `ffmpeg`/`ffprobe` are missing |
+| `library/naming.test.ts` | `fitName` and every `planMove` rule |
+| `library/musicLibrary.test.ts` | `moveSong` on temp folders: move, collisions with the `.lrc`, duplicates, unfinished folders, stray `.lrc`, hand-placed files, deleted files in the index |
 
 Test data: `server/test/fixtures/` (the 35 saved songs, read-only, in the file names used before the stages:
 `data.json` is today's `request.json` and `*.info.json` has the fields of `source.json`) and
 `server/test/responses/` (real service responses; the LRCLIB lyrics were replaced by placeholder text and the
-Deezer track response was trimmed). `testSupport.ts` has the helpers. The stage tests run in temp folders and
+Deezer track response was trimmed). `server/test/support.ts` has the helpers and the paths of both folders. The stage tests run in temp folders and
 never touch `server/work/`.
 
 ## 13. Design decisions and known limitations

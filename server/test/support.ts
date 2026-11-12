@@ -1,13 +1,16 @@
-/** Helpers for the provider tests: recorded responses and a stub for `fetch` (no network in tests). */
+/** Test helpers: the test data folders, recorded responses and a stub for `fetch` (no network in tests). */
 import { mock } from "node:test"
 import fs from "fs"
 import path from "path"
-import { fileURLToPath } from "url"
+import { root } from "../src/core/paths.js"
 
-const responses = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "test", "responses")
+/** server/test/fixtures: one folder per sample video (static, read-only mock data). */
+export const fixturesDir = path.join(root, "test", "fixtures")
+/** server/test/responses: service responses recorded from the real APIs. */
+export const responsesDir = path.join(root, "test", "responses")
 
 /** A recorded service response from server/test/responses/. */
-export const fixture = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(responses, name), "utf8"))
+export const fixture = (name: string): unknown => JSON.parse(fs.readFileSync(path.join(responsesDir, name), "utf8"))
 
 export interface RecordedRequest {
 	url: URL

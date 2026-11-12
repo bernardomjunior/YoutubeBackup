@@ -3,9 +3,9 @@ import assert from "node:assert/strict"
 import fs from "fs"
 import os from "os"
 import path from "path"
-import type { DownloadProvider, DownloadResult } from "../downloadProviders/types.js"
-import { makeWorkDirs, type WorkDirs } from "../pipeline/workDirs.js"
-import { createDownloadStage } from "./download.js"
+import type { DownloadProvider, DownloadResult } from "../../src/download/providers/types.js"
+import { makeWorkDirs, type WorkDirs } from "../../src/pipeline/workDirs.js"
+import { createDownloadStage } from "../../src/download/downloadStage.js"
 
 const ID = "abcdefghijk"
 

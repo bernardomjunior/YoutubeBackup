@@ -1,5 +1,5 @@
 /** Small helpers shared by the providers that talk to a web service (no provider-specific code). */
-import { intEnv } from "../config.js"
+import { intEnv } from "../../core/config.js"
 
 export type FetchResult =
 	| { status: "ok"; data: unknown }

@@ -4,9 +4,9 @@ import path from "path";
 import fsp from "fs/promises";
 import { constants } from "fs";
 import os from "os"
-import { indexFile } from "./paths.js"
-import { LRC_FILE, TAGGED_FILE, TRACK_FILE } from "./pipeline/jobFiles.js"
-import { readJson } from "./jsonFile.js"
+import { indexFile } from "../core/paths.js"
+import { LRC_FILE, TAGGED_FILE, TRACK_FILE } from "../pipeline/jobFiles.js"
+import { readJson } from "../core/jsonFile.js"
 import { readIndex, writeIndex, type IndexEntry } from "./musicIndex.js"
 import { planMove, type NewSong } from "./naming.js"
 

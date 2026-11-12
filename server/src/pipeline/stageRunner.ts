@@ -1,6 +1,6 @@
 import path from "path";
 import fsp from "fs/promises";
-import { isValidVideoId } from "../validation.js"
+import { isValidVideoId } from "../core/validation.js"
 
 /** What a stage reports for one song. */
 export type StageOutcome =

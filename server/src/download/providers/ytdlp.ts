@@ -2,8 +2,8 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import path from "path";
 import fsp from "fs/promises";
-import { ytDlpPath } from "../paths.js"
-import { readJson } from "../jsonFile.js"
+import { ytDlpPath } from "../../core/paths.js"
+import { readJson } from "../../core/jsonFile.js"
 import type { DownloadProvider, SourceInfo } from "./types.js"
 
 const execFileAsync = promisify(execFile)

@@ -1,6 +1,6 @@
 import path from "path";
 import fs from "fs";
-import { root } from "../paths.js"
+import { root } from "../core/paths.js"
 
 /**
  * The folders the stages hand songs through. A stage reads from one folder and delivers to the

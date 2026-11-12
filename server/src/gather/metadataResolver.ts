@@ -1,5 +1,5 @@
-import { getProviders } from "./metadataProviders/index.js"
-import type { MetadataProvider, ProviderResult, TrackMetadata, TrackQuery } from "./metadataProviders/types.js"
+import { getProviders } from "./providers/index.js"
+import type { MetadataProvider, ProviderResult, TrackMetadata, TrackQuery } from "./providers/types.js"
 import { defaultMinConfidence } from "./similarity.js"
 
 /** The fields that are asked for; a provider is skipped when it cannot fill any that is still empty. */

@@ -144,6 +144,10 @@ $.mp4
 
 # windows service install
 **/daemon
+# compiled tests (npm test)
+server/dist-test/
+# the extension's copy of EXTENSION_TOKEN (written by `make token`)
+firefoxExtension/token.js
 # local yt-dlp binary
 server/bin/
 # live downloads and the library index (the test samples are in server/test/fixtures)

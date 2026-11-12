@@ -1,11 +1,11 @@
 import path from "path";
 import fsp from "fs/promises";
-import type { StageSettings } from "../config.js"
-import type { DownloadProvider } from "../downloadProviders/types.js"
+import type { StageSettings } from "../core/config.js"
+import type { DownloadProvider } from "./providers/types.js"
 import { AUDIO_FILE, REQUEST_FILE, SOURCE_FILE, SOURCE_THUMBNAIL_FILE } from "../pipeline/jobFiles.js"
 import type { Stage, StageOutcome } from "../pipeline/stageRunner.js"
 import type { WorkDirs } from "../pipeline/workDirs.js"
-import { readJson } from "../jsonFile.js"
+import { readJson } from "../core/jsonFile.js"
 
 export interface DownloadStageOptions extends StageSettings {
 	dirs: WorkDirs

@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { getDownloadProviders } from "./index.js"
-import { failureReason, toSourceInfo } from "./ytdlp.js"
+import { getDownloadProviders } from "../../../src/download/providers/index.js"
+import { failureReason, toSourceInfo } from "../../../src/download/providers/ytdlp.js"
 
 test("toSourceInfo keeps only the neutral fields of yt-dlp's info json", () => {
 	assert.deepEqual(toSourceInfo({

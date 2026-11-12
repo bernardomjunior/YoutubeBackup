@@ -1,8 +1,8 @@
 import { execFile } from "child_process";
 import { promisify } from "util";
 import fsp from "fs/promises";
-import { isValidVideoId } from "./validation.js";
-import type { TrackFile } from "./pipeline/jobFiles.js";
+import { isValidVideoId } from "../core/validation.js";
+import type { TrackFile } from "../pipeline/jobFiles.js";
 
 const execFileAsync = promisify(execFile)
 

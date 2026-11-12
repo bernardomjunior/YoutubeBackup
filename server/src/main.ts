@@ -5,19 +5,19 @@
  *   HTTP server → requests/ → download → downloaded/ → gather → gathered/ → tag → music folder
  */
 import fsp from "fs/promises";
-import { intEnv, stageSettings } from "./config.js"
-import { indexFile, root } from "./paths.js"
-import { probeDuration } from "./audioTagger.js"
-import { downloadCover } from "./coverDownload.js"
-import { getDownloadProviders } from "./downloadProviders/index.js"
+import { intEnv, stageSettings } from "./core/config.js"
+import { indexFile, root } from "./core/paths.js"
+import { createDownloadStage } from "./download/downloadStage.js"
+import { getDownloadProviders } from "./download/providers/index.js"
+import { downloadCover } from "./gather/coverDownload.js"
+import { createGatherStage } from "./gather/gatherStage.js"
 import { createApp } from "./http/server.js"
-import { migrateLegacyData } from "./migrate.js"
-import { getMusicsDir, isInLibrary } from "./musicLibrary.js"
+import { getMusicsDir, isInLibrary } from "./library/musicLibrary.js"
+import { migrateLegacyData } from "./pipeline/migrate.js"
 import { createStageRunner } from "./pipeline/stageRunner.js"
 import { makeWorkDirs, workRoot } from "./pipeline/workDirs.js"
-import { createDownloadStage } from "./stages/download.js"
-import { createGatherStage } from "./stages/gather.js"
-import { createTagStage } from "./stages/tag.js"
+import { probeDuration } from "./tag/audioTagger.js"
+import { createTagStage } from "./tag/tagStage.js"
 
 const dirs = makeWorkDirs(workRoot)
 
@@ -42,6 +42,13 @@ for (const stage of stages) {
 }
 
 const port = intEnv("PORT", 8080, 1)
+// The extension's own origin; without it every installed Firefox extension may queue songs
+const extensionOrigin = process.env.EXTENSION_ORIGIN?.trim().replace(/\/+$/, "") || undefined
+// The secret the extension sends; without it any Firefox extension may queue songs
+const token = process.env.EXTENSION_TOKEN?.trim() || undefined
+if (!token && !extensionOrigin) {
+	console.log("EXTENSION_TOKEN is not set: requests from any Firefox extension are accepted (run make token)")
+}
 // Listen on localhost only, so the server is not reachable from the network
-createApp(dirs.requests).listen(port, "127.0.0.1");
+createApp(dirs.requests, { extensionOrigin, token }).listen(port, "127.0.0.1");
 console.log("youtube downloader started at port " + port);

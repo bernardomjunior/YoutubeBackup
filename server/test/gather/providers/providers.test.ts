@@ -1,14 +1,14 @@
 /** Each provider is tested alone, against responses recorded from the real services (server/test/responses/). */
 import { test, describe, afterEach } from "node:test"
 import assert from "node:assert/strict"
-import { fixture, stubFetch } from "../testSupport.js"
-import { disableThrottles } from "./http.js"
-import musicbrainz from "./musicbrainz.js"
-import itunes from "./itunes.js"
-import deezer from "./deezer.js"
-import lrclib from "./lrclib.js"
-import ytdlpInfo from "./ytdlpInfo.js"
-import type { TrackQuery } from "./types.js"
+import { fixture, stubFetch } from "../../support.js"
+import { disableThrottles } from "../../../src/gather/providers/http.js"
+import musicbrainz from "../../../src/gather/providers/musicbrainz.js"
+import itunes from "../../../src/gather/providers/itunes.js"
+import deezer from "../../../src/gather/providers/deezer.js"
+import lrclib from "../../../src/gather/providers/lrclib.js"
+import ytdlpInfo from "../../../src/gather/providers/ytdlpInfo.js"
+import type { TrackQuery } from "../../../src/gather/providers/types.js"
 
 const query: TrackQuery = { videoId: "pB-5XG-DbAA", title: "Stay With Me", artist: "Sam Smith", durationSec: 172, kind: "video" }
 const signal = () => new AbortController().signal

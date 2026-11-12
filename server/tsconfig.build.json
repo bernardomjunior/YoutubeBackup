@@ -1,0 +1,9 @@
+{
+  // The server only: src/ compiles to dist/ (the service runs dist/main.js)
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.ts"]
+}

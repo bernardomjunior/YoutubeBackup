@@ -1,6 +1,6 @@
 import { test, describe } from "node:test"
 import assert from "node:assert/strict"
-import { judge, jaroWinkler, normalize, stringScore, versionWords, type Candidate, type QueryLike } from "./similarity.js"
+import { judge, jaroWinkler, normalize, stringScore, versionWords, type Candidate, type QueryLike } from "../../src/gather/similarity.js"
 
 const query: QueryLike = { title: "Stay With Me", artist: "Sam Smith", durationSec: 172, kind: "release" }
 const candidate = (extra: Partial<Candidate> = {}): Candidate =>
