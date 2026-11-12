@@ -1,7 +1,7 @@
 import path from "path";
 import fsp from "fs/promises";
 import type { StageSettings } from "../core/config.js"
-import { AUDIO_FILE, TAGGED_FILE, TRACK_FILE, toTrackFile } from "../pipeline/jobFiles.js"
+import { AUDIO_FILE, TAGGED_FILE, TAGS_FILE, toTrackFile } from "../pipeline/jobFiles.js"
 import type { Stage, StageOutcome } from "../pipeline/stageRunner.js"
 import type { WorkDirs } from "../pipeline/workDirs.js"
 import { writeTaggedCopy } from "./audioTagger.js"
@@ -22,7 +22,7 @@ const exists = (file: string): Promise<boolean> => fsp.access(file).then(() => t
 /**
  * The tag stage: `gathered/<id>/` in, the music folder and `done/<id>/` out.
  *
- * It writes the values of track.json into the audio (audio.mp3 becomes tagged.mp3), moves the
+ * It writes the values of tags.json into the audio (audio.mp3 becomes tagged.mp3), moves the
  * result to the music folder under its final name, then keeps the rest of the folder in `done/`
  * as the audit trail. Local work only: it asks no outside server and knows no other stage.
  * Each step can be repeated, so a song interrupted half way continues where it stopped.
@@ -31,9 +31,9 @@ export function createTagStage(options: TagStageOptions): Stage {
 	const { dirs } = options
 
 	async function handle(videoId: string, folder: string): Promise<StageOutcome> {
-		const track = toTrackFile(await readJson(path.join(folder, TRACK_FILE)))
-		if (!track) return { status: "giveUp", reason: `${TRACK_FILE} is missing or has no videoId/title` }
-		if (track.videoId !== videoId) return { status: "giveUp", reason: `${TRACK_FILE} is for ${track.videoId}, not ${videoId}` }
+		const track = toTrackFile(await readJson(path.join(folder, TAGS_FILE)))
+		if (!track) return { status: "giveUp", reason: `${TAGS_FILE} is missing or has no videoId/title` }
+		if (track.videoId !== videoId) return { status: "giveUp", reason: `${TAGS_FILE} is for ${track.videoId}, not ${videoId}` }
 
 		const musicDir = await options.getMusicDir()
 		await fsp.mkdir(musicDir, { recursive: true })

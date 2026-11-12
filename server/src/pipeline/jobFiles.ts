@@ -1,23 +1,41 @@
 /**
- * The file names inside a song's folder and the shape of track.json. These files are the only
+ * The file names inside a song's folder and the shape of tags.json. These files are the only
  * thing two stages have in common: a stage is free to change as long as it still reads and
- * writes them as described here.
+ * writes them as described here. Each JSON file of raw data is named after where it came from.
  */
 
 /** What the extension saw, copied from `requests/<id>.json` by the download stage. */
-export const REQUEST_FILE = "request.json"
+export const EXTENSION_FILE = "extension.json"
 /** The downloaded audio, untagged. Written by the download stage, removed by the tag stage. */
 export const AUDIO_FILE = "audio.mp3"
-/** The download provider's `SourceInfo` plus `provider` (its name). */
-export const SOURCE_FILE = "source.json"
+/**
+ * Every value the tag stage writes, merged from the parser and the metadata providers; written
+ * last by the gather stage.
+ */
+export const TAGS_FILE = "tags.json"
+/** What each metadata provider answered, one `<provider>.json` per provider asked (gather stage). */
+export const METADATA_DIR = "metadata"
+
+/**
+ * The download provider's `SourceInfo` plus `provider`, named after that provider (`ytdlp.json`).
+ * A download provider may not be called "extension" or "tags".
+ */
+export const sourceFileName = (provider: string): string => `${provider}.json`
+
+/**
+ * The download provider's file among a folder's `files`: the one `<name>.json` that is neither
+ * extension.json nor tags.json. Raw files a provider keeps (`ytdlp.info.json`) have a second dot
+ * and are not it; the metadata providers' files are in their own folder.
+ */
+export function findSourceFile(files: string[]): string | undefined {
+	return files.find((f) => /^[\w-]+\.json$/.test(f) && f !== EXTENSION_FILE && f !== TAGS_FILE)
+}
 /** The thumbnail the download provider saved, if any: the last choice for the cover. */
 export const SOURCE_THUMBNAIL_FILE = "source-thumbnail.jpg"
 /** The cover the gather stage downloaded (a provider's, else the extension's thumbnail). */
 export const COVER_FILE = "cover.jpg"
 /** The timed lyrics (LRC, UTF-8 without BOM), written by the gather stage when found. */
 export const LRC_FILE = "lyrics.lrc"
-/** Every value the tag stage needs, written last by the gather stage. */
-export const TRACK_FILE = "track.json"
 /** The tagged audio, written by the tag stage and moved to the music folder. */
 export const TAGGED_FILE = "tagged.mp3"
 
@@ -31,7 +49,7 @@ export interface SongRequest {
 	thumbnail?: string
 }
 
-/** track.json: the final values of a song. The tag stage writes exactly these and looks nothing up. */
+/** tags.json: the final values of a song. The tag stage writes exactly these and looks nothing up. */
 export interface TrackFile {
 	videoId: string
 	title: string
@@ -65,7 +83,7 @@ const count = (x: unknown): number | undefined => (typeof x === "number" && Numb
 const texts = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string" && v !== "") : [])
 
 /**
- * Reads track.json's parsed content, keeping only well-formed values (the file can be edited by
+ * Reads tags.json's parsed content, keeping only well-formed values (the file can be edited by
  * hand). Returns undefined when the video id or the title is missing: such a song cannot be tagged.
  */
 export function toTrackFile(value: Record<string, unknown>): TrackFile | undefined {

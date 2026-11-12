@@ -25,7 +25,7 @@ export type DownloadResult =
 
 /** One way of turning a YouTube video id into an mp3 file. The download stage knows only this. */
 export interface DownloadProvider {
-	/** Stable id used in `DOWNLOAD_PROVIDERS` and in source.json, e.g. "ytdlp". */
+	/** Stable id used in `DOWNLOAD_PROVIDERS` and as the name of its file, e.g. "ytdlp" (ytdlp.json). */
 	readonly name: string
 	/** False when the tool it needs is missing; the stage then skips it. */
 	isAvailable(): boolean

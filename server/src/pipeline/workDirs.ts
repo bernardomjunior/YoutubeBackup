@@ -11,9 +11,9 @@ export interface WorkDirs {
 	requests: string
 	/** The download stage's scratch folders; anything left here after a crash is thrown away. */
 	downloading: string
-	/** `<id>/` with request.json, audio.mp3, source.json and maybe source-thumbnail.jpg. */
+	/** `<id>/` with extension.json, audio.mp3, `<provider>.json` (ytdlp.json) and maybe source-thumbnail.jpg. */
 	downloaded: string
-	/** `<id>/` with, in addition, track.json and maybe cover.jpg and lyrics.lrc. */
+	/** `<id>/` with, in addition, tags.json, `metadata/<provider>.json` and maybe cover.jpg and lyrics.lrc. */
 	gathered: string
 	/** `<id>/` of the songs that reached the music folder (the audit trail, without the mp3). */
 	done: string

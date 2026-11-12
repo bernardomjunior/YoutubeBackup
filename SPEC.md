@@ -99,10 +99,21 @@ Goals of the design:
 work/
   requests/<id>.json    written by the HTTP endpoint
   downloading/<id>/     the download stage's scratch folder (emptied at every start)
-  downloaded/<id>/      request.json, audio.mp3, source.json, source-thumbnail.jpg?
-  gathered/<id>/        the same, plus track.json, cover.jpg?, lyrics.lrc?
+  downloaded/<id>/      extension.json, audio.mp3, ytdlp.json, ytdlp.info.json, source-thumbnail.jpg?
+  gathered/<id>/        the same, plus metadata/<provider>.json, tags.json, cover.jpg?, lyrics.lrc?
   done/<id>/            what is left after the mp3 went to the music folder (the audit trail)
 ```
+
+Each JSON file of raw data in a song's folder is named after **where its data came from**; `tags.json` holds
+the values merged from them:
+
+| File | Written by | Holds |
+|---|---|---|
+| `extension.json` | download stage | what the extension saw (a copy of the request) |
+| `<provider>.json` (`ytdlp.json`) | download stage | the download provider's name and the neutral fields it reported |
+| `ytdlp.info.json` | yt-dlp | yt-dlp's full info json, kept as it is |
+| `metadata/<provider>.json` (`metadata/itunes.json`…) | gather stage | what one metadata provider answered: `provider`, `accepted` (whether it was used), `status` (`match`, `no-match`, `error`) and its `confidence` and `metadata`, or the `reason` of an error. One file per provider asked; a provider skipped (unavailable, or nothing left for it to fill) has none |
+| `tags.json` | gather stage | the final values the tag stage writes, merged from the parser and the providers (section 8) |
 
 `server/work/` is ignored by git (`WORK_DIR` moves it). A stage takes songs from one folder and delivers them
 to the next with **one rename**, which is atomic: a song is always in exactly one folder, and a stage removes
@@ -110,7 +121,10 @@ its input only after its output is complete. A crash at any moment therefore los
 start every stage simply finds its songs where they were.
 
 The stages do not import each other. What they have in common is the file names and the shape of
-`track.json`, both in `pipeline/jobFiles.ts`. `main.ts` is the only file that knows all of them: it creates
+`tags.json`, both in `pipeline/jobFiles.ts`. The gather stage finds the download provider's file as the
+one `<name>.json` that is neither `extension.json` nor `tags.json`, so it needs no list of download
+providers (a download provider may therefore not be called `extension` or `tags`). The metadata providers'
+files are in their own folder so they are never mistaken for it. `main.ts` is the only file that knows all of them: it creates
 the folders, starts the HTTP endpoint and starts one runner per stage.
 
 ### Source layout (`server/src/`)
@@ -146,8 +160,8 @@ song as `<id>.error.txt` (time, stage, attempt, reason) and removed when the son
    already in `downloaded/` or `gathered/`, is dropped: the request is deleted, nothing is downloaded.
 2. Asks the **download providers** (below) in order, each in a fresh `downloading/<id>/` folder.
 3. Accepts an answer **only if** the audio file exists, is not empty and ffprobe reads a duration from it.
-4. Renames the files to `audio.mp3` and `source-thumbnail.jpg`, writes `source.json` (the provider's name and
-   what the source says about the song) and `request.json` (a copy of the request), renames the folder to
+4. Renames the files to `audio.mp3` and `source-thumbnail.jpg`, writes `<provider>.json` (the provider's
+   name and what the source says about the song) and `extension.json` (a copy of the request), renames the folder to
    `downloaded/<id>/`, and **only then deletes the request**.
 5. If no provider delivered, the request stays: `retry`, or `giveUp` when every provider said the video is
    gone for good. One download may take `DOWNLOAD_TIMEOUT_MS` at most.
@@ -182,18 +196,18 @@ plus one entry there.
 `-f ba/b -x --audio-format mp3 --write-info-json --write-thumbnail --convert-thumbnails jpg --retries 0
 --extractor-retries 0 -o "%(id)s.%(ext)s" -P <destDir> -- https://www.youtube.com/watch?v=<id>`. It returns
 `<id>.mp3`, `<id>.jpg` (a YouTube thumbnail, so there is always a cover fallback) and the neutral fields
-picked out of `<id>.info.json` (the full info json stays in the folder). yt-dlp's own retries are off: the
+picked out of the info json, which it renames to `ytdlp.info.json` and leaves in the folder. yt-dlp's own retries are off: the
 stage decides when to try again. Its `ERROR:` lines are the failure reason; a private or removed video is
 `unavailable`.
 
 ### Stage 2: gather (`gather/gatherStage.ts`), `downloaded/` → `gathered/`
 It only reads what stage 1 left and collects everything that can be known about the song (section 8): it
-parses the track, asks the metadata providers, downloads the cover, writes `lyrics.lrc` and, **last**,
-`track.json`. It never changes the audio and never runs ffmpeg. A failing provider, cover or lyrics file does
+parses the track, asks the metadata providers (each answer goes to `metadata/<provider>.json`), downloads
+the cover, writes `lyrics.lrc` and, **last**, `tags.json`. It never changes the audio and never runs ffmpeg. A failing provider, cover or lyrics file does
 not fail the song.
 
 ### Stage 3: tag (`tag/tagStage.ts`), `gathered/` → the music folder and `done/`
-It writes the values of `track.json` into the audio with ffmpeg (`audio.mp3` becomes `tagged.mp3`), moves
+It writes the values of `tags.json` into the audio with ffmpeg (`audio.mp3` becomes `tagged.mp3`), moves
 the result to the music folder under its final name (section 6) and renames the folder to `done/<id>/`. It
 asks no outside server. Each step can be repeated, so a song interrupted half way continues where it stopped.
 
@@ -211,12 +225,18 @@ At start, once: each old `metadata/<id>/` folder moves to `done/<id>/` (or, if i
 mp3, to `downloaded/<id>/` in the new shape), and each id in the old retry list `src/musicBackup.txt` becomes
 a request; the list is then removed. Nothing is overwritten, and it is skipped when `WORK_DIR` is set.
 
+At every start, song folders in `downloaded/`, `gathered/` and `done/` that still have the earlier names get
+the new ones (`renameOldJobFiles`): `request.json` → `extension.json`, `source.json` → `<provider>.json`
+(from its `provider` field), `track.json` (or `providers.json`) → `tags.json`, `<id>.info.json` →
+`ytdlp.info.json`. A file
+whose new name already exists is left alone.
+
 ## 5. Parsing (`gather/trackInfo.ts`)
 
 `parseTrack(data, info)` is pure (no I/O) and the single source of every cleaning rule. It is the **only
 source of the title and the artists**, because they decide the file name and the collisions; providers
-only fill the other fields. The gather stage calls it with `request.json` (what the extension saw) as `data`
-and `source.json` (what the download provider reported) as `info`. Below, "the extension's `data.json`" and
+only fill the other fields. The gather stage calls it with `extension.json` (what the extension saw) as `data`
+and `ytdlp.json` (what the download provider reported) as `info`. Below, "the extension's `data.json`" and
 "yt-dlp's info json" are those two files: the names are the ones of the saved samples, which were recorded
 before the stages existed and have the same fields.
 
@@ -380,7 +400,7 @@ if needed, one rename of an existing file.
 Songs already in the music folder are never retagged or renamed by any other path.
 
 ### `moveSong(folder, musicDir, indexPath)`
-Called by the tag stage for one song folder. It needs `tagged.mp3` and `track.json` (title, artists, album,
+Called by the tag stage for one song folder. It needs `tagged.mp3` and `tags.json` (title, artists, album,
 year and version tag come from it) and takes `lyrics.lrc` along when present. It returns true when the mp3
 has left the folder (moved, or discarded as a duplicate) and false when it is still there, in which case the
 tag stage reports a failed attempt. Errors are logged, never thrown.
@@ -409,21 +429,23 @@ file name, only in the file's metadata.
   takes `YOUTUBE_ID`, then the `v=` of `comment`, validated as a video id. ffprobe really exposes the custom
   frame as `YOUTUBE_ID` (checked by a test).
 - If the custom tag is missing, the comment URL still carries the id; `work/done/<id>/` keeps
-  `track.json`, `source.json` and yt-dlp's `<id>.info.json`.
+  `tags.json`, `metadata/`, `extension.json`, `ytdlp.json` and `ytdlp.info.json`.
 
 ## 8. Tagging and metadata providers
 
 This work is split between two stages (section 4): **gather** decides every value and writes it to
-`track.json`; **tag** writes those values into the file. The tag stage looks nothing up, and the gather stage
+`tags.json`; **tag** writes those values into the file. The tag stage looks nothing up, and the gather stage
 never touches the audio.
 
 ### Gathering (`gather/gatherStage.ts`)
 1. Parses the track (section 5) and builds the query for the providers (below).
 2. Runs the resolver; the parser's own values are the fallback when no provider matched or none is enabled.
+   Each provider's answer is written to `metadata/<provider>.json` (the folder is emptied first, so a second
+   run does not keep the first run's answers).
 3. Picks the cover: the first one that downloads, trying the provider covers in chain order and then the
    extension's thumbnail (saved as `cover.jpg`); if none does, the download provider's
    `source-thumbnail.jpg`.
-4. Writes the timed lyrics to `lyrics.lrc` (below) and, **last**, `track.json`.
+4. Writes the timed lyrics to `lyrics.lrc` (below) and, **last**, `tags.json`.
 
 ### Tagging (`tag/tagStage.ts`, `tag/audioTagger.ts`)
 `writeTaggedCopy(input, output, track, cover?)` tags with ffmpeg (the audio is copied untouched, ID3v2.3):
@@ -450,7 +472,7 @@ A tagging failure is described in section 9.
   the title tag and file name keep it.
 - `album`: only for Topic releases (yt-dlp's `album`); never the extension's subtitle (it can be stale).
 - `durationSec`: **from the file itself** (`ffprobe -show_entries format=duration`), else the `duration` in
-  `source.json`. Never taken from a metadata provider.
+  `ytdlp.json`. Never taken from a metadata provider.
 - `kind`: `"release"` for a Topic release (the audio is the album track, the duration is trustworthy) or
   `"video"` for a plain music video (intros/outros make the duration unreliable).
 - `baseline`: the parser's album and year, used only by `ytdlpInfo`. `year` itself is an output.
@@ -545,7 +567,7 @@ export type ProviderResult =
 	| { status: "error"; reason: string }    // timeout, 429, 5xx, bad JSON, network
 
 export interface MetadataProvider {
-	/** Stable id used in env config and in track.json, e.g. "musicbrainz". */
+	/** Stable id used in env config, in tags.json and as its file name in metadata/, e.g. "musicbrainz". */
 	readonly name: string
 	/** Fields it can supply, so the resolver can skip it when they are all filled already. */
 	readonly provides: ReadonlyArray<keyof TrackMetadata>
@@ -584,7 +606,7 @@ be wrong, e.g. a recent re-upload of an old song). The extension's `year` is nev
   provider's cover, then to the extension's thumbnail, then to the download provider's.
 - Cover downloads are spaced by `COVER_INTERVAL_MS`, whatever the host.
 
-### `track.json` (`pipeline/jobFiles.ts`)
+### `tags.json` (`pipeline/jobFiles.ts`)
 Written last by the gather stage, so it also marks the folder as complete. It holds the final values:
 `videoId`, `title`, `artists`, `artist`, `albumArtist`, `album`, `year`, `versionTag`, `trackNumber`,
 `trackTotal`, `discNumber`, `genres`, `isrc`, `ids`, `lyrics` (the plain text), `hasLrc`, `cover` (the cover's
@@ -603,7 +625,7 @@ leaves the song alone until the server restarts.
 |---|---|---|
 | download | no provider delivered a readable audio file | `work/requests/<id>.json` |
 | gather | the folder has no `audio.mp3`, or a file could not be written | `work/downloaded/<id>/` |
-| tag | ffmpeg failed, the ffprobe check did not show `YOUTUBE_ID` equal to the id, `track.json` is unusable, or the move to the music folder failed | `work/gathered/<id>/` |
+| tag | ffmpeg failed, the ffprobe check did not show `YOUTUBE_ID` equal to the id, `tags.json` is unusable, or the move to the music folder failed | `work/gathered/<id>/` |
 
 To try a parked song again, fix the cause and run `make restart`. To drop it, delete its request file or
 folder. A song that fails in the tag stage is not downloaded again: its audio is still in `gathered/<id>/`.
@@ -691,7 +713,7 @@ built alone into `dist/` by `tsconfig.build.json`. No test uses the network.
 | `core/validation.test.ts` | the cover host allowlist and video ids |
 | `http/server.test.ts` | a request becomes one file and nothing else, refused origins, the extension origin and token, the preflight, the log description, ignored ids, capped values, an existing request is never replaced |
 | `pipeline/stageRunner.test.ts` | one song per tick, oldest first, the growing wait, **parking at the attempt limit**, a new runner (a restart) trying again, `giveUp`, a throwing stage, the spacing of the ticks |
-| `pipeline/migrate.test.ts` | the old `metadata/` folders and retry list move into the work folders, once |
+| `pipeline/migrate.test.ts` | the old `metadata/` folders and retry list move into the work folders, once; folders with the earlier file names get the new ones, without overwriting |
 | `download/downloadStage.test.ts` | with fake providers: delivery and the request removed last, a failure keeps the request, unusable files rejected, the next provider tried, `giveUp` only when all say gone, duplicates dropped |
 | `download/providers/ytdlp.test.ts` | the neutral fields picked from an info json, the failure reason, `DOWNLOAD_PROVIDERS` |
 | `gather/trackInfo.test.ts` | unit tests of the parser helpers; the sample table above; invariants over every fixture; the stale-subtitle cases |
@@ -700,12 +722,12 @@ built alone into `dist/` by `tsconfig.build.json`. No test uses the network.
 | `gather/coverDownload.test.ts` | redirects: followed to allowed hosts, never requested to other hosts, a loop gives up |
 | `gather/providers/http.test.ts` | a throttle spaces its calls; the interval comes from `<SERVICE>_INTERVAL_MS` |
 | `gather/providers/providers.test.ts` | each provider alone, against responses recorded from the real services |
-| `tag/gatherTag.test.ts` | the gather and tag stages on a generated 1-second mp3, with the **ffprobe check** (`YOUTUBE_ID`, `comment`, title, artist, album, date, track, disc, genre, `USLT` lyrics, cover stream), the cover order, the `.lrc`, `track.json`, corrupted files, an interrupted run. Skipped with a message when `ffmpeg`/`ffprobe` are missing |
+| `tag/gatherTag.test.ts` | the gather and tag stages on a generated 1-second mp3, with the **ffprobe check** (`YOUTUBE_ID`, `comment`, title, artist, album, date, track, disc, genre, `USLT` lyrics, cover stream), the cover order, the `.lrc`, `tags.json` and the `metadata/` answers, corrupted files, an interrupted run. Skipped with a message when `ffmpeg`/`ffprobe` are missing |
 | `library/naming.test.ts` | `fitName` and every `planMove` rule |
 | `library/musicLibrary.test.ts` | `moveSong` on temp folders: move, collisions with the `.lrc`, duplicates, unfinished folders, stray `.lrc`, hand-placed files, deleted files in the index |
 
 Test data: `server/test/fixtures/` (the 35 saved songs, read-only, in the file names used before the stages:
-`data.json` is today's `request.json` and `*.info.json` has the fields of `source.json`) and
+`data.json` is today's `extension.json` and `*.info.json` is today's `ytdlp.info.json`) and
 `server/test/responses/` (real service responses; the LRCLIB lyrics were replaced by placeholder text and the
 Deezer track response was trimmed). `server/test/support.ts` has the helpers and the paths of both
 folders. The stage tests run in temp folders and never touch `server/work/`.

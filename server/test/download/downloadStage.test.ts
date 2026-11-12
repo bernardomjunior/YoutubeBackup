@@ -52,10 +52,10 @@ test("a valid download is delivered to downloaded/ and only then the request is 
 	assert.deepEqual(await run(), { status: "done" })
 
 	const folder = path.join(dirs.downloaded, ID)
-	assert.deepEqual(fs.readdirSync(folder).sort(), ["audio.mp3", "request.json", "source-thumbnail.jpg", "source.json"])
+	assert.deepEqual(fs.readdirSync(folder).sort(), ["audio.mp3", "extension.json", "good.json", "source-thumbnail.jpg"])
 	assert.equal(fs.readFileSync(path.join(folder, "audio.mp3"), "utf8"), "audio bytes")
-	assert.deepEqual(readJsonFile(folder, "source.json"), { provider: "good", title: "Stay", duration: 210 })
-	assert.equal(readJsonFile(folder, "request.json").title, "from the extension")
+	assert.deepEqual(readJsonFile(folder, "good.json"), { provider: "good", title: "Stay", duration: 210 })
+	assert.equal(readJsonFile(folder, "extension.json").title, "from the extension")
 	assert.equal(fs.existsSync(requestFile), false)
 	assert.deepEqual(fs.readdirSync(dirs.downloading), [])
 })
@@ -102,7 +102,8 @@ test("the next provider is tried when one fails, in a clean folder", async () =>
 	const good = working()
 	const { dirs, run } = setup([bad.value, good.value])
 	assert.deepEqual(await run(), { status: "done" })
-	assert.equal(readJsonFile(dirs.downloaded, ID, "source.json").provider, "good")
+	assert.equal(readJsonFile(dirs.downloaded, ID, "good.json").provider, "good")
+	assert.equal(fs.existsSync(path.join(dirs.downloaded, ID, "bad.json")), false)
 	assert.equal(fs.existsSync(path.join(dirs.downloaded, ID, "leftover.tmp")), false)
 })
 

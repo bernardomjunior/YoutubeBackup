@@ -1,6 +1,6 @@
 /**
- * Pure parser (no I/O) that turns what the extension saw (`data`: request.json) and what the
- * download provider reported (`info`: source.json, with the field names of yt-dlp's info json)
+ * Pure parser (no I/O) that turns what the extension saw (`data`: extension.json) and what the
+ * download provider reported (`info`: ytdlp.json, with the field names of yt-dlp's info json)
  * into the clean title, artists, album and year of a song. It is the single source of every
  * cleaning rule and the only source of the title and artists.
  */

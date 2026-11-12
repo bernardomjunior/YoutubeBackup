@@ -13,12 +13,12 @@ function setup() {
 	return { root, musicDir, indexPath: path.join(root, "musicIndex.json") }
 }
 
-/** A tagged song folder: tagged.mp3, track.json and optionally lyrics.lrc. */
+/** A tagged song folder: tagged.mp3, tags.json and optionally lyrics.lrc. */
 function makeSong(root: string, id: string, track: Record<string, unknown>, lrc?: string): string {
 	const folder = path.join(root, "gathered", id)
 	fs.mkdirSync(folder, { recursive: true })
 	fs.writeFileSync(path.join(folder, "tagged.mp3"), `mp3 of ${id}`)
-	fs.writeFileSync(path.join(folder, "track.json"), JSON.stringify({ videoId: id, ...track }))
+	fs.writeFileSync(path.join(folder, "tags.json"), JSON.stringify({ videoId: id, ...track }))
 	if (lrc) fs.writeFileSync(path.join(folder, "lyrics.lrc"), lrc)
 	return folder
 }
@@ -72,10 +72,10 @@ test("the same video id again discards the new copy and changes nothing", async 
 	assert.equal(index(indexPath).length, 1)
 })
 
-test("a folder without track.json, without a title or without tagged.mp3 is not moved", async () => {
+test("a folder without tags.json, without a title or without tagged.mp3 is not moved", async () => {
 	const { root, musicDir, indexPath } = setup()
 	const noTrack = makeSong(root, "aaaaaaaaaaa", { title: "Stay", artists: ["A"] })
-	fs.rmSync(path.join(noTrack, "track.json"))
+	fs.rmSync(path.join(noTrack, "tags.json"))
 	assert.equal(await moveSong(noTrack, musicDir, indexPath), false)
 
 	const noTitle = makeSong(root, "bbbbbbbbbbb", { artists: ["A"] })

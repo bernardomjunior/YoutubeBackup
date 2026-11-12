@@ -8,12 +8,22 @@ const WANTED: ReadonlyArray<keyof TrackMetadata> = [
 	"lyrics", "syncedLyrics", "coverUrl",
 ]
 
+/** What one provider answered, kept as the audit trail of its own file (`metadata/<name>.json`). */
+export interface ProviderAnswer {
+	provider: string
+	/** False for a match below the confidence threshold, a no-match and an error. */
+	accepted: boolean
+	result: ProviderResult
+}
+
 export interface Resolution {
 	metadata: Partial<TrackMetadata>
-	/** Which provider supplied each field (an audit trail for track.json). */
+	/** Which provider supplied each field (an audit trail for tags.json). */
 	sources: Record<string, string>
 	/** The cover of every provider that matched, in chain order, so a failed download can try the next. */
 	coverUrls: string[]
+	/** The answer of every provider that was asked, in chain order. */
+	answers: ProviderAnswer[]
 }
 
 export interface ResolveOptions {
@@ -45,6 +55,7 @@ export async function resolveMetadata(
 	const metadata: Partial<TrackMetadata> = {}
 	const sources: Record<string, string> = {}
 	const coverUrls: string[] = []
+	const answers: ProviderAnswer[] = []
 
 	for (const provider of providers) {
 		if (budget.aborted) {
@@ -61,11 +72,13 @@ export async function resolveMetadata(
 		} catch (error) {
 			result = { status: "error", reason: String(error).substring(0, 200) }
 		}
+		const accepted = result.status === "match" && result.confidence >= minConfidence
+		answers.push({ provider: provider.name, accepted, result })
 		if (result.status === "error") {
 			console.log(`metadata provider ${provider.name} failed: ${result.reason}`)
 			continue
 		}
-		if (result.status !== "match" || result.confidence < minConfidence) continue
+		if (result.status !== "match" || !accepted) continue
 
 		for (const [key, value] of Object.entries(result.metadata) as [keyof TrackMetadata, unknown][]) {
 			if (key === "durationSec" || !isFilled(value)) continue // a provider's duration is never used
@@ -78,5 +91,5 @@ export async function resolveMetadata(
 			}
 		}
 	}
-	return { metadata, sources, coverUrls }
+	return { metadata, sources, coverUrls, answers }
 }

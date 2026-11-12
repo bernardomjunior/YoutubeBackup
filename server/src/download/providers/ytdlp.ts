@@ -50,9 +50,12 @@ export function failureReason(error: unknown): string {
 
 const exists = (file: string): Promise<boolean> => fsp.access(file).then(() => true, () => false)
 
+/** yt-dlp's full info json, kept in the song's folder under the provider's name. */
+export const INFO_FILE = "ytdlp.info.json"
+
 /**
  * Downloads with yt-dlp: the best audio converted to mp3, the info json and the thumbnail as jpg,
- * written to `destDir` as `<id>.mp3`, `<id>.info.json` and `<id>.jpg`. yt-dlp exits with 0 on
+ * written to `destDir` as `<id>.mp3`, `ytdlp.info.json` and `<id>.jpg`. yt-dlp exits with 0 on
  * success and non-zero on failure, which makes execFile reject.
  */
 const ytdlp: DownloadProvider = {
@@ -79,10 +82,12 @@ const ytdlp: DownloadProvider = {
 			return GONE.test(reason) ? { status: "unavailable", reason } : { status: "error", reason }
 		}
 		const thumbnail = path.join(destDir, `${videoId}.jpg`)
+		const infoFile = path.join(destDir, INFO_FILE)
+		await fsp.rename(path.join(destDir, `${videoId}.info.json`), infoFile).catch(() => { })
 		return {
 			status: "ok",
 			audioFile: path.join(destDir, `${videoId}.mp3`),
-			source: toSourceInfo(await readJson(path.join(destDir, `${videoId}.info.json`))),
+			source: toSourceInfo(await readJson(infoFile)),
 			thumbnailFile: (await exists(thumbnail)) ? thumbnail : undefined,
 		}
 	},

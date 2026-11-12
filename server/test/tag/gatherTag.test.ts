@@ -28,7 +28,7 @@ interface Setup {
 
 /**
  * Work folders holding one downloaded song: a 1-second silent audio.mp3, the provider's
- * thumbnail, request.json (what the extension saw) and source.json.
+ * thumbnail, extension.json (what the extension saw) and ytdlp.json.
  */
 function setup(): Setup {
 	const base = fs.mkdtempSync(path.join(os.tmpdir(), "stages-"))
@@ -38,9 +38,9 @@ function setup(): Setup {
 	fs.mkdirSync(folder)
 	execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "1", "-c:a", "libmp3lame", path.join(folder, "audio.mp3")])
 	execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=64x32", "-frames:v", "1", path.join(folder, "source-thumbnail.jpg")])
-	fs.writeFileSync(path.join(folder, "request.json"), JSON.stringify({ videoId: ID, title: "stale", author: "Stale Artist" }))
-	fs.writeFileSync(path.join(folder, "source.json"), JSON.stringify({
-		provider: "fake", title: "Stay", track: "Stay", artist: "Zedd", artists: ["Zedd"], album: "Stay Album", release_year: 2017,
+	fs.writeFileSync(path.join(folder, "extension.json"), JSON.stringify({ videoId: ID, title: "stale", author: "Stale Artist" }))
+	fs.writeFileSync(path.join(folder, "ytdlp.json"), JSON.stringify({
+		provider: "ytdlp", title: "Stay", track: "Stay", artist: "Zedd", artists: ["Zedd"], album: "Stay Album", release_year: 2017,
 	}))
 	return { dirs, musicDir, indexFile: path.join(base, "musicIndex.json"), folder, coverRequests: [] }
 }
@@ -64,7 +64,7 @@ const fake = (metadata: Partial<TrackMetadata>, name = "fake"): MetadataProvider
 	isAvailable: () => true, lookup: async () => ({ status: "match", confidence: 1, metadata }),
 })
 
-test("gather writes track.json and delivers the folder without touching the audio", { skip }, async () => {
+test("gather writes tags.json and delivers the folder without touching the audio", { skip }, async () => {
 	const s = setup()
 	const audioBefore = fs.readFileSync(path.join(s.folder, "audio.mp3"))
 	assert.deepEqual(await gather(s), { status: "done" })
@@ -72,7 +72,7 @@ test("gather writes track.json and delivers the folder without touching the audi
 	assert.equal(fs.existsSync(s.folder), false)
 	const gathered = path.join(s.dirs.gathered, ID)
 	assert.ok(fs.readFileSync(path.join(gathered, "audio.mp3")).equals(audioBefore))
-	const track = readJsonFile(gathered, "track.json")
+	const track = readJsonFile(gathered, "tags.json")
 	assert.equal(track.videoId, ID)
 	assert.equal(track.title, "Stay")
 	assert.deepEqual(track.artists, ["Zedd"])
@@ -93,7 +93,7 @@ test("gather gives up on a folder without audio", { skip }, async () => {
 
 test("the cover is the first one that downloads: the providers' first, then the extension's thumbnail", { skip }, async () => {
 	const s = setup()
-	fs.writeFileSync(path.join(s.folder, "request.json"), JSON.stringify({ videoId: ID, thumbnail: "https://lh3.googleusercontent.com/thumb" }))
+	fs.writeFileSync(path.join(s.folder, "extension.json"), JSON.stringify({ videoId: ID, thumbnail: "https://lh3.googleusercontent.com/thumb" }))
 	const asked: string[] = []
 	const result = await gather(s, [fake({ coverUrl: "https://coverartarchive.org/release/x/front" })], async (url, file) => {
 		asked.push(url)
@@ -103,7 +103,7 @@ test("the cover is the first one that downloads: the providers' first, then the 
 	})
 	assert.deepEqual(result, { status: "done" })
 	assert.deepEqual(asked, ["https://coverartarchive.org/release/x/front", "https://lh3.googleusercontent.com/thumb"])
-	assert.equal(readJsonFile(s.dirs.gathered, ID, "track.json").cover, "cover.jpg")
+	assert.equal(readJsonFile(s.dirs.gathered, ID, "tags.json").cover, "cover.jpg")
 })
 
 test("tag writes the tags, YOUTUBE_ID and the cover, moves the song and keeps the audit folder", { skip }, async () => {
@@ -128,7 +128,7 @@ test("tag writes the tags, YOUTUBE_ID and the cover, moves the song and keeps th
 	// the folder left the stage: it is in done/ without any mp3
 	assert.equal(fs.existsSync(path.join(s.dirs.gathered, ID)), false)
 	const kept = fs.readdirSync(path.join(s.dirs.done, ID))
-	assert.ok(kept.includes("track.json") && kept.includes("request.json") && kept.includes("source.json"))
+	assert.ok(kept.includes("tags.json") && kept.includes("extension.json") && kept.includes("ytdlp.json"))
 	assert.deepEqual(kept.filter((f) => f.endsWith(".mp3")), [])
 	assert.equal(readJsonFile(s.indexFile)[0].videoId, ID)
 })
@@ -160,10 +160,16 @@ test("provider metadata, lyrics (USLT) and the .lrc file are written", { skip },
 		syncedLyrics: "[00:01.00] line one\n[00:02.00] line two", ids: { musicbrainzRecording: "rec-id" },
 	})]
 	assert.deepEqual(await gather(s, providers), { status: "done" })
-	const track = readJsonFile(s.dirs.gathered, ID, "track.json")
+	const track = readJsonFile(s.dirs.gathered, ID, "tags.json")
 	assert.equal(track.album, "Provider Album")
 	assert.equal(track.hasLrc, true)
 	assert.equal(track.sources.album, "fake")
+	// what the provider answered is kept in a file named after it
+	const answer = readJsonFile(s.dirs.gathered, ID, "metadata", "fake.json")
+	assert.equal(answer.provider, "fake")
+	assert.equal(answer.accepted, true)
+	assert.equal(answer.status, "match")
+	assert.equal(answer.metadata.album, "Provider Album")
 	assert.deepEqual(await tag(s), { status: "done" })
 
 	const tags = lower(await readTags(path.join(s.musicDir, "Stay.mp3")))
@@ -189,6 +195,10 @@ test("no .lrc is written without timed lyrics, and a throwing provider does not 
 		lookup: async () => { throw new Error("boom") },
 	}
 	assert.deepEqual(await gather(s, [broken, fake({ lyrics: "only plain" })]), { status: "done" })
+	const failed = readJsonFile(s.dirs.gathered, ID, "metadata", "broken.json")
+	assert.equal(failed.accepted, false)
+	assert.equal(failed.status, "error")
+	assert.match(failed.reason, /boom/)
 	assert.deepEqual(await tag(s), { status: "done" })
 	assert.deepEqual(fs.readdirSync(s.musicDir), ["Stay.mp3"])
 	const tags = lower(await readTags(path.join(s.musicDir, "Stay.mp3")))
@@ -206,16 +216,16 @@ test("a corrupted mp3 fails the tag stage and stays in gathered/, untouched", { 
 	assert.equal(fs.existsSync(s.musicDir) ? fs.readdirSync(s.musicDir).length : 0, 0)
 })
 
-test("tag gives up without track.json, and finishes a song an interrupted run already moved", { skip }, async () => {
+test("tag gives up without tags.json, and finishes a song an interrupted run already moved", { skip }, async () => {
 	const s = setup()
 	await gather(s)
 	const gathered = path.join(s.dirs.gathered, ID)
-	const trackJson = fs.readFileSync(path.join(gathered, "track.json"), "utf8")
-	fs.rmSync(path.join(gathered, "track.json"))
+	const trackJson = fs.readFileSync(path.join(gathered, "tags.json"), "utf8")
+	fs.rmSync(path.join(gathered, "tags.json"))
 	assert.equal((await tag(s)).status, "giveUp")
 
 	// tagged and moved, but the folder never reached done/ (as after a crash)
-	fs.writeFileSync(path.join(gathered, "track.json"), trackJson)
+	fs.writeFileSync(path.join(gathered, "tags.json"), trackJson)
 	assert.deepEqual(await tag(s), { status: "done" })
 	fs.renameSync(path.join(s.dirs.done, ID), gathered)
 	assert.deepEqual(await tag(s), { status: "done" })

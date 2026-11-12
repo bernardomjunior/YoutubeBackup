@@ -13,7 +13,7 @@ import { downloadCover } from "./gather/coverDownload.js"
 import { createGatherStage } from "./gather/gatherStage.js"
 import { createApp } from "./http/server.js"
 import { getMusicsDir, isInLibrary } from "./library/musicLibrary.js"
-import { migrateLegacyData } from "./pipeline/migrate.js"
+import { migrateLegacyData, renameOldJobFiles } from "./pipeline/migrate.js"
 import { createStageRunner } from "./pipeline/stageRunner.js"
 import { makeWorkDirs, workRoot } from "./pipeline/workDirs.js"
 import { probeDuration } from "./tag/audioTagger.js"
@@ -23,6 +23,8 @@ const dirs = makeWorkDirs(workRoot)
 
 // The old data belongs to the real work folder only, never to a trial one (WORK_DIR)
 if (!process.env.WORK_DIR?.trim()) await migrateLegacyData(root, dirs)
+// Song folders from before the files were named after their source get the new names
+await renameOldJobFiles(dirs)
 // A download interrupted by the last stop left a half-filled scratch folder; it is redone
 await fsp.rm(dirs.downloading, { recursive: true, force: true })
 await fsp.mkdir(dirs.downloading, { recursive: true })

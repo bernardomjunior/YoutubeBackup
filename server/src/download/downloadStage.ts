@@ -2,7 +2,7 @@ import path from "path";
 import fsp from "fs/promises";
 import type { StageSettings } from "../core/config.js"
 import type { DownloadProvider } from "./providers/types.js"
-import { AUDIO_FILE, REQUEST_FILE, SOURCE_FILE, SOURCE_THUMBNAIL_FILE } from "../pipeline/jobFiles.js"
+import { AUDIO_FILE, EXTENSION_FILE, SOURCE_THUMBNAIL_FILE, sourceFileName } from "../pipeline/jobFiles.js"
 import type { Stage, StageOutcome } from "../pipeline/stageRunner.js"
 import type { WorkDirs } from "../pipeline/workDirs.js"
 import { readJson } from "../core/jsonFile.js"
@@ -72,9 +72,9 @@ export function createDownloadStage(options: DownloadStageOptions): Stage {
 			if (result.thumbnailFile) {
 				await fsp.rename(result.thumbnailFile, path.join(scratch, SOURCE_THUMBNAIL_FILE)).catch(() => { })
 			}
-			await fsp.writeFile(path.join(scratch, SOURCE_FILE), JSON.stringify({ provider: provider.name, ...result.source }, null, 4))
+			await fsp.writeFile(path.join(scratch, sourceFileName(provider.name)), JSON.stringify({ provider: provider.name, ...result.source }, null, 4))
 			const request = await readJson(requestFile)
-			await fsp.writeFile(path.join(scratch, REQUEST_FILE), JSON.stringify({ ...request, videoId }, null, 4))
+			await fsp.writeFile(path.join(scratch, EXTENSION_FILE), JSON.stringify({ ...request, videoId }, null, 4))
 			await fsp.rename(scratch, path.join(dirs.downloaded, videoId))
 			await fsp.rm(requestFile, { force: true })
 			console.log(`Downloaded ${videoId} with ${provider.name}`)

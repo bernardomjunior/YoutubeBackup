@@ -70,9 +70,13 @@ describe("resolveMetadata", () => {
 		const none = fake("none", ["album"], {}, { result: { status: "no-match" } })
 		const weak = fake("weak", ["album"], { album: "weak" }, { confidence: 0.5 })
 		const strong = fake("strong", ["album"], { album: "strong" }, { confidence: 0.9 })
-		const { metadata, sources } = await resolveMetadata(query, [none.provider, weak.provider, strong.provider], { minConfidence: 0.85 })
+		const { metadata, sources, answers } = await resolveMetadata(query, [none.provider, weak.provider, strong.provider], { minConfidence: 0.85 })
 		assert.equal(metadata.album, "strong")
 		assert.equal(sources.album, "strong")
+		// every answer is kept, with whether it was used
+		assert.deepEqual(answers.map((a) => [a.provider, a.result.status, a.accepted]), [
+			["none", "no-match", false], ["weak", "match", false], ["strong", "match", true],
+		])
 	})
 	test("a provider's duration is never used", async () => {
 		const p = fake("p", ["album", "durationSec"], { album: "A", durationSec: 999 })
@@ -106,7 +110,7 @@ describe("resolveMetadata", () => {
 		assert.deepEqual(metadata, {})
 	})
 	test("with no providers the result is empty", async () => {
-		assert.deepEqual(await resolveMetadata(query, []), { metadata: {}, sources: {}, coverUrls: [] })
+		assert.deepEqual(await resolveMetadata(query, []), { metadata: {}, sources: {}, coverUrls: [], answers: [] })
 	})
 })
 

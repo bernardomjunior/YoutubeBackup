@@ -5,7 +5,7 @@ import fsp from "fs/promises";
 import { constants } from "fs";
 import os from "os"
 import { indexFile } from "../core/paths.js"
-import { LRC_FILE, TAGGED_FILE, TRACK_FILE } from "../pipeline/jobFiles.js"
+import { LRC_FILE, TAGGED_FILE, TAGS_FILE } from "../pipeline/jobFiles.js"
 import { readJson } from "../core/jsonFile.js"
 import { readIndex, writeIndex, type IndexEntry } from "./musicIndex.js"
 import { planMove, type NewSong } from "./naming.js"
@@ -44,24 +44,24 @@ const lrcOf = (mp3: string): string => mp3.replace(/\.mp3$/i, ".lrc")
 const str = (x: unknown): string | undefined => (typeof x === "string" && x ? x : undefined)
 
 /**
- * Moves one tagged song (tagged.mp3, described by track.json) from its folder into the music
+ * Moves one tagged song (tagged.mp3, described by tags.json) from its folder into the music
  * folder under the name chosen by `planMove`, together with lyrics.lrc. Nothing is ever
  * overwritten. `indexPath` is updated after each successful step.
  *
  * Returns true when the mp3 has left the folder: it was moved, or it was a duplicate and was
- * discarded. Returns false when it is still there (no tagged.mp3 or track.json, or a step
+ * discarded. Returns false when it is still there (no tagged.mp3 or tags.json, or a step
  * failed and was logged), so the caller can try again later.
  */
 export async function moveSong(folder: string, musicDir: string, indexPath: string): Promise<boolean> {
 	const files = await fsp.readdir(folder)
-	if (!files.includes(TRACK_FILE) || !files.includes(TAGGED_FILE)) return false
+	if (!files.includes(TAGS_FILE) || !files.includes(TAGGED_FILE)) return false
 	const mp3 = TAGGED_FILE
 	const lrc = files.includes(LRC_FILE) ? LRC_FILE : undefined
 
-	const resolved = await readJson(path.join(folder, TRACK_FILE))
+	const resolved = await readJson(path.join(folder, TAGS_FILE))
 	const title = str(resolved.title)
 	if (!title) {
-		console.log(`skipping ${folder}: ${TRACK_FILE} has no title`)
+		console.log(`skipping ${folder}: ${TAGS_FILE} has no title`)
 		return false
 	}
 	const artists = Array.isArray(resolved.artists) ? resolved.artists : []

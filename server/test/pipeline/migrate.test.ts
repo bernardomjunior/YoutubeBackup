@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import fs from "fs"
 import os from "os"
 import path from "path"
-import { migrateLegacyData } from "../../src/pipeline/migrate.js"
+import { migrateLegacyData, renameOldJobFiles } from "../../src/pipeline/migrate.js"
 import { makeWorkDirs } from "../../src/pipeline/workDirs.js"
 
 const FINISHED = "aaaaaaaaaaa"
@@ -37,8 +37,9 @@ test("old metadata folders and the retry list move into the work folders, once",
 	const downloaded = path.join(dirs.downloaded, UNTAGGED)
 	assert.equal(fs.readFileSync(path.join(downloaded, "audio.mp3"), "utf8"), "audio")
 	assert.equal(fs.readFileSync(path.join(downloaded, "source-thumbnail.jpg"), "utf8"), "image")
-	assert.deepEqual(JSON.parse(fs.readFileSync(path.join(downloaded, "source.json"), "utf8")), { provider: "ytdlp", title: "Stay", duration: 210 })
-	assert.deepEqual(JSON.parse(fs.readFileSync(path.join(downloaded, "request.json"), "utf8")), { title: "Stay", author: "Zedd", videoId: UNTAGGED })
+	assert.deepEqual(JSON.parse(fs.readFileSync(path.join(downloaded, "ytdlp.json"), "utf8")), { provider: "ytdlp", title: "Stay", duration: 210 })
+	assert.deepEqual(JSON.parse(fs.readFileSync(path.join(downloaded, "extension.json"), "utf8")), { title: "Stay", author: "Zedd", videoId: UNTAGGED })
+	assert.ok(fs.existsSync(path.join(downloaded, "ytdlp.info.json")))
 	assert.equal(fs.existsSync(path.join(downloaded, "tagError.txt")), false)
 	assert.deepEqual(fs.readdirSync(dirs.requests), [`${FAILED}.json`])
 	assert.equal(fs.existsSync(metadata), false)
@@ -48,4 +49,35 @@ test("old metadata folders and the retry list move into the work folders, once",
 	await migrateLegacyData(root, dirs)
 	assert.deepEqual(fs.readdirSync(dirs.requests), [`${FAILED}.json`])
 	assert.deepEqual(fs.readdirSync(dirs.done), [FINISHED])
+})
+
+test("song folders with the old file names get the names of their source, once", async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "rename-"))
+	const dirs = makeWorkDirs(path.join(root, "work"))
+
+	const gathered = path.join(dirs.gathered, UNTAGGED)
+	fs.mkdirSync(gathered)
+	fs.writeFileSync(path.join(gathered, "request.json"), JSON.stringify({ videoId: UNTAGGED }))
+	fs.writeFileSync(path.join(gathered, "source.json"), JSON.stringify({ provider: "ytdlp", title: "Stay" }))
+	fs.writeFileSync(path.join(gathered, "track.json"), JSON.stringify({ videoId: UNTAGGED, title: "Stay" }))
+	fs.writeFileSync(path.join(gathered, `${UNTAGGED}.info.json`), "{}")
+	fs.writeFileSync(path.join(gathered, "audio.mp3"), "audio")
+
+	// a folder that has both names keeps both: nothing is overwritten
+	const done = path.join(dirs.done, FINISHED)
+	fs.mkdirSync(done)
+	fs.writeFileSync(path.join(done, "request.json"), "old")
+	fs.writeFileSync(path.join(done, "extension.json"), "new")
+	// the name used for a short while before tags.json
+	fs.writeFileSync(path.join(done, "providers.json"), JSON.stringify({ videoId: FINISHED, title: "Done" }))
+
+	await renameOldJobFiles(dirs)
+	await renameOldJobFiles(dirs)
+
+	assert.deepEqual(fs.readdirSync(gathered).sort(), ["audio.mp3", "extension.json", "tags.json", "ytdlp.info.json", "ytdlp.json"])
+	assert.equal(JSON.parse(fs.readFileSync(path.join(gathered, "ytdlp.json"), "utf8")).title, "Stay")
+	assert.equal(fs.readFileSync(path.join(done, "extension.json"), "utf8"), "new")
+	assert.equal(fs.readFileSync(path.join(done, "request.json"), "utf8"), "old")
+	assert.equal(JSON.parse(fs.readFileSync(path.join(done, "tags.json"), "utf8")).title, "Done")
+	assert.equal(fs.existsSync(path.join(done, "providers.json")), false)
 })
