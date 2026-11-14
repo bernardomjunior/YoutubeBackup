@@ -2,7 +2,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import path from "path";
 import fsp from "fs/promises";
-import { ytDlpPath } from "../../core/paths.js"
+import { ffmpegDir, ytDlpPath } from "../../core/paths.js"
 import { readJson } from "../../core/jsonFile.js"
 import type { DownloadProvider, SourceInfo } from "./types.js"
 
@@ -73,6 +73,7 @@ const ytdlp: DownloadProvider = {
 			"--retries", "0", "--extractor-retries", "0",
 			"-o", "%(id)s.%(ext)s",
 			"-P", destDir,
+			...(ffmpegDir ? ["--ffmpeg-location", ffmpegDir] : []),
 			"--", `https://www.youtube.com/watch?v=${videoId}`,
 		];
 		try {

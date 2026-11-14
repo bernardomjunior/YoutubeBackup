@@ -6,12 +6,12 @@ set -euo pipefail
 
 # Abort if the service was never installed
 if [ ! -f "$HOME/.config/systemd/user/youtube-backup.service" ]; then
-  echo "Service not installed. Run scripts/install.sh first." >&2
+  echo "Service not installed. Run scripts/linux/install.sh first." >&2
   exit 1
 fi
 
 # Rebuild from the TypeScript sources so the restart picks up code changes
-(cd "$(dirname "$(readlink -f "$0")")/.." && npm run build)
+(cd "$(dirname "$(readlink -f "$0")")/../.." && npm run build)
 
 # `restart` starts the unit when it is stopped, so it covers both cases
 systemctl --user restart youtube-backup.service

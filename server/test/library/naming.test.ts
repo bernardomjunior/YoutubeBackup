@@ -19,6 +19,15 @@ describe("fitName", () => {
 	test("strips leading dots and trailing spaces and dots", () => {
 		assert.equal(fitName("..Hidden song. . "), "Hidden song")
 	})
+	test("a Windows device name gets '_' after it, alone or before a dot", () => {
+		assert.equal(fitName("Con"), "Con_")
+		assert.equal(fitName("nul"), "nul_")
+		assert.equal(fitName("COM1"), "COM1_")
+		assert.equal(fitName("Aux.Live"), "Aux_.Live")
+		assert.equal(fitName("Con", "Artist"), "Con (Artist)")
+		assert.equal(fitName("Console"), "Console")
+		assert.equal(fitName("COM10"), "COM10")
+	})
 	test("uses 'Unknown title' when nothing is left, never the video id", () => {
 		assert.equal(fitName("///"), "Unknown title")
 		assert.equal(fitName(""), "Unknown title")

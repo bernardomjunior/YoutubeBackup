@@ -35,8 +35,13 @@ Parts of the repository:
 | `README.md` | how to install and use it |
 | `SPEC.md` | this specification (how it works today) |
 
-Requirements: Node 22, `ffmpeg` and `ffprobe`, `curl` (to download yt-dlp in `make install`), `zip` (for
-`make zip-extension`), systemd for the background service, Firefox.
+Requirements: Node 22, `ffmpeg` and `ffprobe` (on `PATH` or in `server/bin/`), Firefox, and for the background
+service either Linux with systemd, `curl` (to download yt-dlp in `make install`) and `zip` (for
+`make zip-extension`), or Windows 10/11 with Windows PowerShell 5.1 (section 11).
+
+External tools: `toolPath(name)` in `core/paths.ts` uses `server/bin/<name>` (`<name>.exe` on Windows) when it
+exists, else the bare name found on `PATH`. It resolves `yt-dlp`, `ffmpeg` and `ffprobe`; when `ffmpeg` is local,
+yt-dlp gets its folder with `--ffmpeg-location`.
 
 Goals of the design:
 1. The file name is the clean title only, never the artist (the artist is added only on a name collision).
@@ -133,7 +138,7 @@ Files are grouped by what they do; each stage has its own folder with everything
 | Folder | Holds |
 |---|---|
 | `main.ts` | the composition (the only file that imports every part) |
-| `core/` | `config.ts` (numbers from the environment), `paths.ts` (server root, `.env`, yt-dlp, index file), `jsonFile.ts`, `validation.ts` (video ids, cover hosts) |
+| `core/` | `config.ts` (numbers from the environment), `paths.ts` (server root, `.env`, yt-dlp/ffmpeg/ffprobe, index file), `jsonFile.ts`, `validation.ts` (video ids, cover hosts) |
 | `http/` | `server.ts`, the endpoint (section 3) |
 | `pipeline/` | what the stages share: `jobFiles.ts`, `stageRunner.ts`, `workDirs.ts`, and `migrate.ts` (old data) |
 | `download/` | stage 1: `downloadStage.ts` and `providers/` (`types.ts`, `index.ts`, `ytdlp.ts`) |
@@ -344,12 +349,16 @@ collision and never changes the title tag.
 
 ### Music folder
 `MUSIC_DIR` if set, else the XDG music folder (`xdg-user-dir MUSIC`, unless it is the home folder), else
-`~/Music`. It is created if missing.
+`~/Music` (on Windows, where `xdg-user-dir` does not exist, `%USERPROFILE%\Music`; set `MUSIC_DIR` if the
+Music folder was moved, for example to OneDrive). It is created if missing.
 
 ### File name rules (`fitName(title, artist?, hint?, counter?)`)
 - Removes characters illegal in file names (`/ \ : * ? " < > |` and control characters), collapses spaces,
   strips leading dots and trailing spaces/dots. If nothing is left, the name is `Unknown title`. The video
   id is never used as a name.
+- A name that is a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, any case),
+  alone or before a dot, gets `_` after that word (`Con` → `Con_.mp3`, `Aux.Live` → `Aux_.Live.mp3`), on every
+  system, so the music folder can be copied to Windows.
 - **Limit of 100 characters for the title part only.** A longer title is cut to 98 characters plus `..`.
   The suffixes added on a collision (` (<artist>)`, ` (<hint>)`, ` (2)`) are **not** counted, so the final
   name can be longer than 100 characters. The artist and the hint are each capped at 30 characters.
@@ -646,8 +655,8 @@ the music folder is no longer in the index, so it is downloaded again the next t
 ## 10. Configuration
 
 `server/src/core/paths.ts` loads `server/.env` at startup with `process.loadEnvFile` (a missing file is fine, real
-environment variables win, `.env` is ignored by git). It works with the existing systemd unit, so no
-reinstall is needed. `server/.env.example` lists every variable the server reads, set to its default (an empty value means
+environment variables win, `.env` is ignored by git). It works with the existing systemd unit or scheduled
+task, so no reinstall is needed. `server/.env.example` lists every variable the server reads, set to its default (an empty value means
 the default, which then depends on the machine).
 
 | Variable | Default | Used for |
@@ -655,7 +664,7 @@ the default, which then depends on the machine).
 | `PORT` | `8080` | server port |
 | `EXTENSION_TOKEN` | (none; `make token` sets it) | secret the extension must send in `X-Extension-Token` (section 3) |
 | `EXTENSION_ORIGIN` | (none) | optional: the only extension origin accepted, `moz-extension://<uuid>` (changes on reinstall) |
-| `MUSIC_DIR` | XDG music folder, then `~/Music` | where finished songs go |
+| `MUSIC_DIR` | XDG music folder, then `~/Music` (`%USERPROFILE%\Music` on Windows) | where finished songs go |
 | `DOWNLOAD_PROVIDERS` | `ytdlp` | download tools, in the order they are tried |
 | `DOWNLOAD_TICK_MS` | `5000` | shortest time between two downloads |
 | `DOWNLOAD_MAX_ATTEMPTS` | `3` | download attempts per song before it waits for a restart |
@@ -682,15 +691,21 @@ below 100 ms, fewer than 1 attempt), is logged and replaced by the default. Chan
 
 ## 11. Installation and operation
 
-- `make install` (`server/scripts/install.sh`): first runs `make token` and `make zip-extension` (below), then
-  warns if `ffmpeg` is missing, downloads the latest yt-dlp to
+The `make` targets pick the scripts of the system: the bash scripts below on Linux, the PowerShell scripts
+of the Windows list further down when `OS` is `Windows_NT`. `npm start` (`server/scripts/start.mjs`) runs the
+restart script of the system.
+
+On Linux (`server/scripts/linux/*.sh`):
+
+- `make install` (`server/scripts/linux/install.sh`): first runs `make token` and `make zip-extension` (below), then
+  warns if `ffmpeg` or `ffprobe` is missing (in `server/bin/` and on `PATH`), downloads the latest yt-dlp to
   `server/bin/`, runs `npm install` and `npm run build`, writes the systemd **user** unit
   `~/.config/systemd/user/youtube-backup.service` (working directory `server/`, `node dist/main.js`,
   `Restart=always`, `RestartSec=5`), enables and starts it, and enables lingering so it runs at boot.
 - `make restart` (`restart.sh`): makes sure the token exists and rezips the extension (below), rebuilds and
   restarts the service, then reports whether it is active (and where the logs are if not).
-- `make uninstall` (`uninstall.sh`): stops and removes the service and `server/bin/`. Music, the work folders
-  and project files are kept; lingering is left enabled.
+- `make uninstall` (`uninstall.sh`): stops and removes the service and `server/bin/yt-dlp`. Music, the work
+  folders, an ffmpeg put in `server/bin/` and project files are kept; lingering is left enabled.
 - `make token` (`token.sh`): creates the extension token in `server/.env` and `firefoxExtension/token.js`
   (both ignored by git), or reuses the existing one; `token.sh --new` replaces it (the extension must then be
   reloaded). `make zip-extension`: runs `make token`, then zips the
@@ -699,6 +714,27 @@ below 100 ms, fewer than 1 attempt), is logged and replaced by the default. Chan
 - `make test`: builds the server and runs its tests. `make help` lists them.
 - Logs: `make logs` (`logs.sh`) follows the new lines from now on; `make logs-all` (`logs.sh --all`) shows
   the whole log. Both are `journalctl --user -u youtube-backup`.
+
+On Windows (`server/scripts/windows/*.ps1`, run with `powershell -NoProfile -ExecutionPolicy Bypass -File <script>`
+when `make` is not installed; `common.ps1` holds the shared paths and helpers):
+
+- `install.ps1`: runs `token.ps1` and `zip-extension.ps1`, warns if `ffmpeg.exe` or `ffprobe.exe` is missing,
+  downloads the latest `yt-dlp.exe` to `server\bin\`, runs `npm install` and `npm run build`, registers the
+  scheduled task `youtube-backup` of the current user (at logon, no admin rights, no time limit, one instance)
+  and starts it. The task runs `run.ps1` with the absolute path of `node` through
+  `conhost.exe --headless`, so no window opens (a window that is closed would stop the server).
+- `run.ps1`: runs `node <server>\dist\main.js` and starts it again 5 seconds after it stops (like
+  `Restart=always`). Each output line is appended to `server\logs\server.log` (UTF-8, ignored by git) with the
+  time in front; a log over 10 MB becomes `server.log.old` at the next start.
+- `restart.ps1`: like `make restart`: token, zip, build, stops the task and every `node` running this server's
+  `dist\main.js`, starts the task and reports whether the server runs.
+- `uninstall.ps1`: stops and removes the task and `server\bin\yt-dlp.exe`; keeps everything else.
+- `token.ps1` (`-New` replaces the token) and `zip-extension.ps1` (to `%USERPROFILE%\Downloads`, with `/` in the
+  zip paths, which Firefox requires): the same as `token.sh` and `make zip-extension`.
+- `logs.ps1` follows `server\logs\server.log` from now on; `logs.ps1 -All` prints all of it.
+
+`.gitattributes` keeps LF line endings on the bash scripts and the `Makefile` in a Windows checkout.
+
 - The README explains all of this for users.
 
 ## 12. Tests (`make test`)
@@ -710,6 +746,7 @@ built alone into `dist/` by `tsconfig.build.json`. No test uses the network.
 
 | File (in `server/test/`) | Covers |
 |---|---|
+| `core/paths.test.ts` | `toolPath`: a tool in `bin/` (with `.exe` on Windows) is used by its path, else the bare name for `PATH` |
 | `core/validation.test.ts` | the cover host allowlist and video ids |
 | `http/server.test.ts` | a request becomes one file and nothing else, refused origins, the extension origin and token, the preflight, the log description, ignored ids, capped values, an existing request is never replaced |
 | `pipeline/stageRunner.test.ts` | one song per tick, oldest first, the growing wait, **parking at the attempt limit**, a new runner (a restart) trying again, `giveUp`, a throwing stage, the spacing of the ticks |
@@ -723,7 +760,7 @@ built alone into `dist/` by `tsconfig.build.json`. No test uses the network.
 | `gather/providers/http.test.ts` | a throttle spaces its calls; the interval comes from `<SERVICE>_INTERVAL_MS` |
 | `gather/providers/providers.test.ts` | each provider alone, against responses recorded from the real services |
 | `tag/gatherTag.test.ts` | the gather and tag stages on a generated 1-second mp3, with the **ffprobe check** (`YOUTUBE_ID`, `comment`, title, artist, album, date, track, disc, genre, `USLT` lyrics, cover stream), the cover order, the `.lrc`, `tags.json` and the `metadata/` answers, corrupted files, an interrupted run. Skipped with a message when `ffmpeg`/`ffprobe` are missing |
-| `library/naming.test.ts` | `fitName` and every `planMove` rule |
+| `library/naming.test.ts` | `fitName` (with the Windows device names) and every `planMove` rule |
 | `library/musicLibrary.test.ts` | `moveSong` on temp folders: move, collisions with the `.lrc`, duplicates, unfinished folders, stray `.lrc`, hand-placed files, deleted files in the index |
 
 Test data: `server/test/fixtures/` (the 35 saved songs, read-only, in the file names used before the stages:

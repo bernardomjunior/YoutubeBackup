@@ -1,6 +1,7 @@
 import { execFile } from "child_process";
 import { promisify } from "util";
 import fsp from "fs/promises";
+import { ffmpegPath, ffprobePath } from "../core/paths.js";
 import { isValidVideoId } from "../core/validation.js";
 import type { TrackFile } from "../pipeline/jobFiles.js";
 
@@ -8,7 +9,7 @@ const execFileAsync = promisify(execFile)
 
 /** Reads the file's tags with ffprobe (`format_tags`). Rejects if ffprobe fails. */
 export async function readTags(file: string): Promise<Record<string, string>> {
-	const { stdout } = await execFileAsync("ffprobe", ["-v", "error", "-show_entries", "format_tags", "-of", "json", file])
+	const { stdout } = await execFileAsync(ffprobePath, ["-v", "error", "-show_entries", "format_tags", "-of", "json", file])
 	const tags = JSON.parse(stdout)?.format?.tags
 	return tags && typeof tags === "object" ? tags : {}
 }
@@ -36,7 +37,7 @@ export async function getVideoId(file: string): Promise<string | undefined> {
 /** The audio's own duration in seconds (ffprobe), or undefined if it cannot be read. */
 export async function probeDuration(file: string): Promise<number | undefined> {
 	try {
-		const { stdout } = await execFileAsync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file])
+		const { stdout } = await execFileAsync(ffprobePath, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file])
 		const seconds = Number(stdout.trim())
 		return seconds > 0 ? seconds : undefined
 	} catch {
@@ -80,7 +81,7 @@ export async function writeTaggedCopy(input: string, output: string, track: Trac
 	args.push(output)
 
 	try {
-		await execFileAsync("ffmpeg", args)
+		await execFileAsync(ffmpegPath, args)
 		const written = tagValue(await readTags(output), "YOUTUBE_ID")
 		if (written !== track.videoId) throw new Error(`YOUTUBE_ID check failed (found ${written ?? "nothing"})`)
 	} catch (error) {

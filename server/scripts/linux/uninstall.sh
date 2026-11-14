@@ -5,8 +5,8 @@
 # Stop on errors, unset variables and failures inside pipes
 set -euo pipefail
 
-# Go to the server root (parent of scripts/), resolving symlinks, so `bin` below is the right folder
-cd "$(dirname "$(readlink -f "$0")")/.."
+# Go to the server root (two levels above scripts/linux/), resolving symlinks, so `bin/` below is the right folder
+cd "$(dirname "$(readlink -f "$0")")/../.."
 
 # Location of the unit file written by install.sh
 UNIT="$HOME/.config/systemd/user/youtube-backup.service"
@@ -23,8 +23,8 @@ systemctl --user daemon-reload
 # Clear any leftover "failed" state (ignore errors if there is none)
 systemctl --user reset-failed youtube-backup.service 2>/dev/null || true
 
-# Remove the locally downloaded yt-dlp binary
-rm -rf bin
+# Remove the locally downloaded yt-dlp binary (an ffmpeg put in bin/ by hand is kept)
+rm -f bin/yt-dlp
 
 # Final messages
 echo "Service removed."

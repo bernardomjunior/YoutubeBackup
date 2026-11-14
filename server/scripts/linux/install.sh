@@ -4,15 +4,17 @@
 # Stop on errors, unset variables and failures inside pipes
 set -euo pipefail
 
-# Go to the server root (parent of scripts/), resolving symlinks, so the script works from any directory
-cd "$(dirname "$(readlink -f "$0")")/.."
+# Go to the server root (two levels above scripts/linux/), resolving symlinks, so the script works from any directory
+cd "$(dirname "$(readlink -f "$0")")/../.."
 
 # Remember the server root and the absolute path of node for the service file
 ROOT="$(pwd)"
 NODE="$(command -v node)"
 
-# Warn (but keep going) if ffmpeg is missing; yt-dlp needs it for audio conversion
-command -v ffmpeg >/dev/null || echo "WARNING: ffmpeg not found; install it (e.g. sudo dnf install ffmpeg)"
+# Warn (but keep going) if ffmpeg or ffprobe is missing (bin/ or PATH); yt-dlp needs ffmpeg for audio conversion
+for tool in ffmpeg ffprobe; do
+  [ -x "bin/$tool" ] || command -v "$tool" >/dev/null || echo "WARNING: $tool not found; install it (e.g. sudo dnf install ffmpeg) or put it in server/bin/"
+done
 
 # Download the latest yt-dlp release into bin/ and make it executable
 mkdir -p bin

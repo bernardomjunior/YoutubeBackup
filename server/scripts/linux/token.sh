@@ -6,7 +6,7 @@
 # Stop on errors, unset variables and failures inside pipes
 set -euo pipefail
 
-ROOT="$(dirname "$(readlink -f "$0")")/../.."
+ROOT="$(dirname "$(readlink -f "$0")")/../../.."
 ENV_FILE="$ROOT/server/.env"
 TOKEN_JS="$ROOT/firefoxExtension/token.js"
 

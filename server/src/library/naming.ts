@@ -10,6 +10,17 @@ function sanitize(text: string): string {
 	return text.normalize("NFC").replace(ILLEGAL, "").replace(/\s+/g, " ").replace(/^[.\s]+/, "").replace(/[\s.]+$/, "")
 }
 
+// Device names Windows refuses as a file name, alone or before a dot ("CON.mp3", "Nul.Live.mp3").
+// Avoided on every system, so the music folder can be copied to Windows.
+const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])$/i
+
+/** Adds `_` after a reserved device name at the start of the name: "Con" becomes "Con_". */
+function avoidReserved(name: string): string {
+	const dot = name.indexOf(".")
+	const head = (dot < 0 ? name : name.slice(0, dot)).trimEnd()
+	return RESERVED.test(head) ? head + "_" + (dot < 0 ? "" : name.slice(dot)) : name
+}
+
 /** A ` (text)` suffix with the sanitized text capped at 30 characters, or "" if nothing is left. */
 function part(text: string | undefined): string {
 	const clean = text ? Array.from(sanitize(text)).slice(0, MAX_PART).join("").trim() : ""
@@ -32,7 +43,7 @@ export function fitName(title: string, artist?: string, hint?: string, counter?:
 		keep--
 		name = build()
 	}
-	return name
+	return avoidReserved(name)
 }
 
 /** Names are compared in lowercase after NFC normalization. */

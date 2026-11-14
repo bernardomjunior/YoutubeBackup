@@ -10,7 +10,7 @@ music folder.
 ## What it does
 
 - Downloads each song you play as an mp3, one at a time, in the background (a systemd user service that
-  starts at boot).
+  starts at boot on Linux, a scheduled task that starts at logon on Windows).
 - Names the file with the clean title only (`Stay With Me.mp3`). The artist is added to the name only when two
   songs have the same title, and nothing already in your music folder is overwritten.
 - Cleans the title and finds the artists, removing noise like `(Official Video)` and keeping `(Live)`,
@@ -28,7 +28,56 @@ How it all works, with every rule and setting, is in [SPEC.md](SPEC.md).
 
 ## Requirements
 
-Linux with systemd, Firefox, Node 22, `ffmpeg`, `ffprobe`, `curl` and `zip`.
+Firefox, Node 22, `ffmpeg` and `ffprobe`, and one of:
+
+- Linux with systemd, `curl` and `zip`;
+- Windows 10 or 11 (Windows PowerShell, which comes with it).
+
+## Setup
+
+The install downloads yt-dlp for you, but not `ffmpeg` and `ffprobe` (yt-dlp needs them to make the mp3, and
+the server uses them to write the tags). Get them first. They come together: every ffmpeg download includes
+`ffprobe`.
+
+The server looks for them in `server/bin/` first (`ffmpeg.exe` and `ffprobe.exe` on Windows), then on `PATH`,
+so either place works.
+
+### Windows
+
+Download a build and copy `ffmpeg.exe` and `ffprobe.exe` from its `bin` folder into `server\bin\`:
+
+- **ARM PCs** (Surface Pro X and later, Snapdragon laptops): `ffmpeg-master-latest-winarm64-gpl.zip` from
+  [BtbN's builds](https://github.com/BtbN/FFmpeg-Builds/releases).
+- **Intel or AMD PCs:** `ffmpeg-release-essentials.zip` from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/),
+  or `ffmpeg-master-latest-win64-gpl.zip` from BtbN.
+
+Not sure which one you have? Run `$env:PROCESSOR_ARCHITECTURE` in PowerShell: `ARM64` or `AMD64`.
+
+Or install it on `PATH` with `winget install Gyan.FFmpeg`. That build is x64 only; it also runs on ARM PCs,
+through emulation, but slower.
+
+### Linux
+
+From your distribution's packages:
+
+| Distribution | Command |
+|---|---|
+| Ubuntu, Debian, Mint | `sudo apt install ffmpeg` |
+| Fedora | `sudo dnf install ffmpeg-free`, or `ffmpeg` after enabling [RPM Fusion](https://rpmfusion.org/Configuration) |
+| Arch, Manjaro | `sudo pacman -S ffmpeg` |
+| openSUSE | `sudo zypper install ffmpeg` |
+
+Without root, download a static build (`ffmpeg-release-amd64-static.tar.xz`, or `arm64`) from
+[johnvansickle.com](https://johnvansickle.com/ffmpeg/), extract it and copy `ffmpeg` and `ffprobe` into
+`server/bin/`.
+
+### Check
+
+```bash
+ffmpeg -version                  # when on PATH
+server/bin/ffmpeg -version       # when in server/bin/ (Linux)
+server\bin\ffmpeg.exe -version   # when in server\bin\ (Windows)
+```
 
 ## Install
 
@@ -45,11 +94,15 @@ The server listens on your computer only (`127.0.0.1`) and accepts requests only
 extensions. On top of that, the extension sends a secret token that other extensions do not know. `make token`
 (run by `make install` and `make restart`) creates it in `server/.env` and copies it to
 `firefoxExtension/token.js`; both files stay out of git. To replace the token, run
-`server/scripts/token.sh --new`, then `make restart`, then reload the extension.
+`server/scripts/linux/token.sh --new` (on Windows `server\scripts\windows\token.ps1 -New`), then `make restart`, then reload the extension.
 
 ## Commands
 
-Run from the project root (`make help` lists them):
+Run from the project root (`make help` lists them). The scripts behind them are in `server/scripts/linux/`
+(bash) and `server\scripts\windows\` (PowerShell). On Windows each command is also a script there
+(`install.ps1`, `restart.ps1`, `uninstall.ps1`, `token.ps1`, `zip-extension.ps1`, `logs.ps1` and
+`logs.ps1 -All`), run with `powershell -NoProfile -ExecutionPolicy Bypass -File server\scripts\windows\<script>`; `make test`
+is `npm --prefix server test`.
 
 - `make install`: creates the token, zips the extension, installs yt-dlp locally, builds the server and
   registers the service.

@@ -5,13 +5,14 @@ import { execFileSync, spawnSync } from "child_process"
 import fs from "fs"
 import os from "os"
 import path from "path"
+import { ffmpegPath, ffprobePath } from "../../src/core/paths.js"
 import { getVideoId, probeDuration, readTags } from "../../src/tag/audioTagger.js"
 import type { MetadataProvider, TrackMetadata } from "../../src/gather/providers/types.js"
 import { makeWorkDirs, type WorkDirs } from "../../src/pipeline/workDirs.js"
 import { createGatherStage } from "../../src/gather/gatherStage.js"
 import { createTagStage } from "../../src/tag/tagStage.js"
 
-const hasFfmpeg = ["ffmpeg", "ffprobe"].every((bin) => spawnSync(bin, ["-version"]).status === 0)
+const hasFfmpeg = [ffmpegPath, ffprobePath].every((bin) => spawnSync(bin, ["-version"]).status === 0)
 const skip = hasFfmpeg ? false : "ffmpeg/ffprobe are not installed"
 
 const ID = "abcdefghijk"
@@ -36,8 +37,8 @@ function setup(): Setup {
 	const musicDir = path.join(base, "music")
 	const folder = path.join(dirs.downloaded, ID)
 	fs.mkdirSync(folder)
-	execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "1", "-c:a", "libmp3lame", path.join(folder, "audio.mp3")])
-	execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=64x32", "-frames:v", "1", path.join(folder, "source-thumbnail.jpg")])
+	execFileSync(ffmpegPath,["-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "1", "-c:a", "libmp3lame", path.join(folder, "audio.mp3")])
+	execFileSync(ffmpegPath,["-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=64x32", "-frames:v", "1", path.join(folder, "source-thumbnail.jpg")])
 	fs.writeFileSync(path.join(folder, "extension.json"), JSON.stringify({ videoId: ID, title: "stale", author: "Stale Artist" }))
 	fs.writeFileSync(path.join(folder, "ytdlp.json"), JSON.stringify({
 		provider: "ytdlp", title: "Stay", track: "Stay", artist: "Zedd", artists: ["Zedd"], album: "Stay Album", release_year: 2017,
@@ -122,7 +123,7 @@ test("tag writes the tags, YOUTUBE_ID and the cover, moves the song and keeps th
 	assert.equal(tags.date, "2017")
 	assert.equal(await getVideoId(song), ID)
 
-	const streams = execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", song]).toString()
+	const streams = execFileSync(ffprobePath,["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", song]).toString()
 	assert.ok(streams.includes("video"), "the cover stream is missing")
 
 	// the folder left the stage: it is in done/ without any mp3
@@ -141,13 +142,13 @@ test("getVideoId reads YOUTUBE_ID, then the comment URL", { skip }, async () => 
 
 	// a file with only the comment URL (no YOUTUBE_ID)
 	const onlyComment = path.join(s.musicDir, "only-comment.mp3")
-	execFileSync("ffmpeg", ["-loglevel", "error", "-i", song, "-map_metadata", "-1", "-c", "copy",
+	execFileSync(ffmpegPath,["-loglevel", "error", "-i", song, "-map_metadata", "-1", "-c", "copy",
 		"-metadata", "comment=https://music.youtube.com/watch?v=zyxwvutsrqp", onlyComment])
 	assert.equal(await getVideoId(onlyComment), "zyxwvutsrqp")
 
 	// no id at all, and a file that is not audio
 	const nothing = path.join(s.musicDir, "nothing.mp3")
-	execFileSync("ffmpeg", ["-loglevel", "error", "-i", song, "-map_metadata", "-1", "-c", "copy", nothing])
+	execFileSync(ffmpegPath,["-loglevel", "error", "-i", song, "-map_metadata", "-1", "-c", "copy", nothing])
 	assert.equal(await getVideoId(nothing), undefined)
 	assert.equal(await getVideoId(s.indexFile), undefined)
 })

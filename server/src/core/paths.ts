@@ -28,9 +28,24 @@ try {
 	}
 }
 
-// Prefer the yt-dlp binary installed by scripts/install.sh, fall back to PATH
-const localYtDlp = path.join(root, "bin", "yt-dlp");
-export const ytDlpPath = fs.existsSync(localYtDlp) ? localYtDlp : "yt-dlp";
+/** True on Windows, where the tools end in .exe and the scripts are PowerShell. */
+export const isWindows = process.platform === "win32"
+
+/**
+ * A command-line tool: server/bin/<name> (server/bin/<name>.exe on Windows) when it is there,
+ * put by the install script or by hand, otherwise the name alone, found on PATH.
+ */
+export function toolPath(name: string, binDir = path.join(root, "bin")): string {
+	const local = path.join(binDir, isWindows ? `${name}.exe` : name)
+	return fs.existsSync(local) ? local : name
+}
+
+export const ytDlpPath = toolPath("yt-dlp");
+export const ffmpegPath = toolPath("ffmpeg");
+export const ffprobePath = toolPath("ffprobe");
+// The folder of a local ffmpeg, passed to yt-dlp (--ffmpeg-location), which needs it to make the
+// mp3; undefined when ffmpeg comes from PATH, where yt-dlp finds it alone
+export const ffmpegDir = ffmpegPath === "ffmpeg" ? undefined : path.dirname(ffmpegPath);
 
 // Which song went to which file in the music folder (kept here, not in the music folder).
 // INDEX_FILE moves it, to try the server next to a running one.
