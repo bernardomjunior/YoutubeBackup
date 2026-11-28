@@ -8,9 +8,9 @@
     "start": "node scripts/start.mjs"
   },
   "keywords": [],
-  "author": "",
+  "author": "Bernardo De Moraes Santana Junior",
   "type": "module",
-  "license": "ISC",
+  "license": "MIT",
   "description": "",
   "dependencies": {
     "express": "^4.21.2"

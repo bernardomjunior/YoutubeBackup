@@ -151,3 +151,7 @@ the extension too after the token changes.
 
 If nothing shows up in `make logs` while a song plays, the requests are not reaching the server: click
 **Inspect** next to the extension on that page and look at its console.
+
+## License
+
+[MIT](LICENSE)

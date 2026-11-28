@@ -1,4 +1,6 @@
 {
+  "author": "Bernardo De Moraes Santana Junior",
+  "license": "MIT",
   "devDependencies": {
     "typescript": "^7.0.2"
   }
